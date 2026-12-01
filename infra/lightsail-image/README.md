@@ -2,7 +2,7 @@
 
 Builds a **runtime-only** Lightsail instance snapshot for the Heron CMS nano VM:
 
-- Newest active Ubuntu LTS at or above 26.04 (newer non-LTS only if no LTS qualifies)
+- Newest active Ubuntu LTS at or above 24.04 (newer non-LTS only if no LTS qualifies)
 - Node.js 24
 - Apache (`proxy` / `ssl` modules; vhost written at app deploy)
 - pm2 (per `ubuntu` user)

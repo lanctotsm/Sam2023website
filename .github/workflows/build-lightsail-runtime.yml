@@ -1,6 +1,6 @@
 name: Build Lightsail runtime
 
-# Creates a runtime-only Lightsail snapshot (Ubuntu LTS >= 26.04 + Node 24 + Apache + pm2).
+# Creates a runtime-only Lightsail snapshot (Ubuntu LTS >= 24.04 + Node 24 + Apache + pm2).
 # App code is deployed separately via Deploy Lightsail CMS (rsync).
 
 on:
@@ -9,7 +9,7 @@ on:
       ubuntu_min_version:
         description: Minimum Ubuntu release (major.minor). Newest active LTS at or above this is used.
         required: false
-        default: "26.04"
+        default: "24.04"
         type: string
   schedule:
     # Monthly security rebuild (1st of month 06:00 UTC)
@@ -42,12 +42,12 @@ jobs:
       - name: Resolve Ubuntu blueprint and AZ
         id: meta
         env:
-          # schedule events have no inputs; the selector also defaults to 26.04.
-          UBUNTU_MIN_VERSION: "${{ github.event.inputs.ubuntu_min_version || '26.04' }}"
+          # schedule events have no inputs; the selector also defaults to 24.04.
+          UBUNTU_MIN_VERSION: "${{ github.event.inputs.ubuntu_min_version || '24.04' }}"
         run: |
           set -euo pipefail
           REGION="${{ secrets.AWS_REGION }}"
-          # version lives on the blueprint ("26.04 LTS"); name is just "Ubuntu".
+          # version lives on the blueprint ("24.04 LTS"); name is just "Ubuntu".
           # get-blueprints is paginated — omit --query so the CLI merges pages,
           # then select locally. See infra/lightsail-image/select-ubuntu-blueprint.sh.
           aws lightsail get-blueprints --region "$REGION" --output json > blueprints.json
