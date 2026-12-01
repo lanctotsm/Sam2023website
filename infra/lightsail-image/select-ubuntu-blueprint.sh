@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
 # Pick the Lightsail OS blueprint for the Heron runtime image.
 #
-# Lightsail stores the release in blueprint.version ("26.04 LTS"), not in
+# Lightsail stores the release in blueprint.version ("24.04 LTS"), not in
 # name (which is "Ubuntu"). Prefer the newest active Ubuntu LTS at or above
 # the minimum. If no LTS meets the minimum, use the newest active Ubuntu that
 # does. Prints the blueprint id. The chosen version is written to stderr.
 #
 # Usage: select-ubuntu-blueprint.sh BLUEPRINTS_JSON [MIN_VERSION]
-# MIN_VERSION defaults to 26.04. BLUEPRINTS_JSON is `get-blueprints` output.
+# MIN_VERSION defaults to 24.04. BLUEPRINTS_JSON is `get-blueprints` output.
 set -euo pipefail
 
 JSON_FILE=${1:?path to get-blueprints JSON}
-MIN=${2:-26.04}
+MIN=${2:-24.04}
 
 if [[ ! "$MIN" =~ ^([0-9]+)\.([0-9]+)$ ]]; then
-  echo "Minimum Ubuntu version must look like 26.04, got: ${MIN}" >&2
+  echo "Minimum Ubuntu version must look like 24.04, got: ${MIN}" >&2
   exit 1
 fi
 MIN_MAJ=${BASH_REMATCH[1]}
