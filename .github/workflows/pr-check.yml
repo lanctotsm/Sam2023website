@@ -62,7 +62,7 @@ jobs:
     # When bumping @playwright/test, update the image tag here to match:
     #   mcr.microsoft.com/playwright:v<SAME_VERSION>-noble
     container:
-      image: mcr.microsoft.com/playwright:v1.58.2-noble
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
     defaults:
       run:
         working-directory: heron
