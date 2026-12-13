@@ -32,7 +32,7 @@
     "@dnd-kit/utilities": "3.2.2",
     "@tailwindcss/postcss": "4.3.5",
     "better-sqlite3": "12.11.1",
-    "drizzle-kit": "0.31.10",
+    "drizzle-kit": "0.31.11",
     "drizzle-orm": "0.45.2",
     "jszip": "3.10.1",
     "lucide-react": "1.72.0",
