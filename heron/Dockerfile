@@ -1,5 +1,9 @@
 FROM node:24-alpine AS deps
 WORKDIR /app
+# better-sqlite3 13 ships a musl prebuild, but npm still runs an implicit
+# `node-gyp rebuild` because the package contains binding.gyp. python3 and
+# make are required for that configure step; g++ covers a missing prebuild.
+RUN apk add --no-cache python3 make g++
 COPY package.json package-lock.json* ./
 RUN npm install
 

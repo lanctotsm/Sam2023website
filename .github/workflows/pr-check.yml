@@ -62,7 +62,7 @@ jobs:
     # When bumping @playwright/test, update the image tag here to match:
     #   mcr.microsoft.com/playwright:v<SAME_VERSION>-noble
     container:
-      image: mcr.microsoft.com/playwright:v1.65.2-noble
+      image: mcr.microsoft.com/playwright:v1.66.0-noble
     defaults:
       run:
         working-directory: heron
@@ -93,6 +93,15 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: heron/package-lock.json
+
+      # better-sqlite3 13 ships a prebuild, but npm still runs an implicit
+      # `node-gyp rebuild` because the package contains binding.gyp. That
+      # configure step needs python3 and make even when the compile is a
+      # no-op. The Playwright image does not include them; ubuntu-latest does.
+      - name: Install native build tools
+        run: apt-get update && apt-get install -y --no-install-recommends python3 make g++
+        env:
+          DEBIAN_FRONTEND: noninteractive
 
       - run: npm ci
 
