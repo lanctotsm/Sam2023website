@@ -94,15 +94,6 @@ jobs:
           cache: npm
           cache-dependency-path: heron/package-lock.json
 
-      # better-sqlite3 13 ships a prebuild, but npm still runs an implicit
-      # `node-gyp rebuild` because the package contains binding.gyp. That
-      # configure step needs python3 and make even when the compile is a
-      # no-op. The Playwright image does not include them; ubuntu-latest does.
-      - name: Install native build tools
-        run: apt-get update && apt-get install -y --no-install-recommends python3 make g++
-        env:
-          DEBIAN_FRONTEND: noninteractive
-
       - run: npm ci
 
       # Intentional duplicate of the step in the check job — see note above.
