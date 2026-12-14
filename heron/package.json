@@ -63,6 +63,9 @@
     "typescript": "5.9.3",
     "vitest": "5.1.2"
   },
+  "allowScripts": {
+    "better-sqlite3": false
+  },
   "overrides": {
     "esbuild": "0.28.2",
     "postcss": "8.5.32",
