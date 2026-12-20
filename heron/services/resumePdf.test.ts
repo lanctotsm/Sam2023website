@@ -110,6 +110,24 @@ describe("services/resumePdf", () => {
         expect(updateSetting).not.toHaveBeenCalled();
     });
 
+    it("surfaces callback stderr when the error has no stderr", async () => {
+        mockExecFile.mockImplementation((_file, _args, _options, callback: ExecCallback) => {
+            callback(new Error("Command failed"), "", "error: invalid input");
+        });
+        const result = await renderAndPublishResumePdf(sampleDoc());
+        expect(result).toEqual({ status: "failed", error: "error: invalid input" });
+        expect(putObject).not.toHaveBeenCalled();
+    });
+
+    it("surfaces buffer stderr from an execution error", async () => {
+        execFails(Object.assign(new Error("Command failed"), {
+            stderr: Buffer.from("error: invalid input")
+        }));
+        const result = await renderAndPublishResumePdf(sampleDoc());
+        expect(result).toEqual({ status: "failed", error: "error: invalid input" });
+        expect(putObject).not.toHaveBeenCalled();
+    });
+
     it("degrades to unavailable when the binary is missing", async () => {
         execFails(Object.assign(new Error("spawn typst ENOENT"), { code: "ENOENT" }));
         const result = await renderAndPublishResumePdf(sampleDoc());

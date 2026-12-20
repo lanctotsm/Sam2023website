@@ -38,7 +38,7 @@ function templateDir(): string {
     );
 }
 
-type ExecError = Error & { code?: string | number | null; stderr?: string };
+type ExecError = Error & { code?: string | number | null; stderr?: string | Buffer };
 
 /** execFile with a callback wrapped by hand (rather than promisify) so the
  * failure path reliably carries stderr, which holds Typst's diagnostics. */
@@ -48,7 +48,7 @@ function runTypst(args: string[]): Promise<void> {
             typstBinary(),
             args,
             { timeout: TYPST_TIMEOUT_MS, windowsHide: true, maxBuffer: 1024 * 1024 },
-            (error: ExecError | null, _stdout: string, stderr: string) => {
+            (error, _stdout, stderr) => {
                 if (!error) {
                     resolve();
                     return;
@@ -115,7 +115,7 @@ export async function renderAndPublishResumePdf(doc: ResumeDocument): Promise<Re
             };
         }
         const detail =
-            error?.stderr?.trim() ||
+            error?.stderr?.toString().trim() ||
             error?.message ||
             (error?.code ? String(error.code) : "") ||
             "Unknown error";
