@@ -103,6 +103,8 @@ graph TD
    npm run dev
    ```
 
+Public pages send a small first-party beacon to `/api/traffic`. Heron stores daily view, visitor, page, and country totals, plus each visit and the pages viewed in that visit. `/admin/traffic` charts those totals and lets an admin open a visit. Country is resolved from the request address, then the address is discarded. An anonymous cookie groups a browser's pages into a visit. Addresses, full user agents, and query strings are not stored. Visit detail and daily totals older than 90 days are deleted automatically. Country lookup uses IP2Location LITE data from https://lite.ip2location.com.
+
 ### Resume builder
 
 The resume is edited at `/admin/resume`, stored as a JSON Resume v1.0.0 document in SQLite, and served at `/resume` (with Schema.org JSON-LD). `GET /api/resume/export` downloads the portable `resume.json`; `GET /api/resume/pdf` redirects to a PDF typeset by [Typst](https://typst.app) (`heron/resume-template/`), rendered on save and published to S3.

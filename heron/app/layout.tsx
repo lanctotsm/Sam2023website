@@ -4,6 +4,7 @@ import Navigation from "@/components/Navigation";
 import NavStyleProvider from "@/components/NavStyleProvider";
 import Footer from "@/components/Footer";
 import Providers from "@/app/providers";
+import TrafficBeacon from "@/components/TrafficBeacon";
 import { getSetting } from "@/services/settings";
 import { siteFontsClassName } from "@/lib/siteFonts";
 import { DEFAULT_SITE_TITLE, SITE_DESCRIPTION, SITE_NAME, SOCIAL_IMAGE, siteUrl } from "@/lib/site-metadata";
@@ -98,6 +99,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <NavStyleProvider>
             <Navigation />
           </NavStyleProvider>
+          <TrafficBeacon />
           <main
             id="main-content"
             className="mx-auto flex w-full max-w-[1100px] flex-1 flex-col px-4 py-6 sm:px-6 sm:py-8 lg:px-8"

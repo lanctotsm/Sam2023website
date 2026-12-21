@@ -16,6 +16,7 @@ test.describe("Admin authentication UI", () => {
         const adminNav = page.locator("header nav");
         await expect(adminNav.getByRole("link", { name: "Posts", exact: true })).toBeVisible();
         await expect(adminNav.getByRole("link", { name: "Albums", exact: true })).toBeVisible();
+        await expect(adminNav.getByRole("link", { name: "Traffic", exact: true })).toBeVisible();
         await expect(adminNav.getByRole("link", { name: "Settings", exact: true })).toBeVisible();
         await expect(page.getByRole("button", { name: "Logout" })).toBeVisible();
     });
@@ -78,5 +79,20 @@ test.describe("Admin authentication UI", () => {
         await page.goto("/admin/settings");
         await expect(page.getByRole("button", { name: "Sign in with Dev Login" })).toBeVisible();
         await expect(page.getByRole("heading", { name: "Admin Settings" })).toHaveCount(0);
+    });
+
+    test("traffic page requires authentication and then shows totals", async ({ page }) => {
+        await page.goto("/admin/traffic");
+        await expect(page.getByRole("button", { name: "Sign in with Dev Login" })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Traffic" })).toHaveCount(0);
+
+        await loginAsDevAdmin(page);
+        await page.goto("/admin/traffic");
+        await expect(page.getByRole("heading", { name: "Traffic" })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Views by day" })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Countries" })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Recent visits" })).toBeVisible();
+        await expect(page.getByText(/older than 90 days/)).toBeVisible();
     });
 });

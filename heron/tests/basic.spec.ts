@@ -5,6 +5,24 @@ test("has title", async ({ page }) => {
   await expect(page).toHaveTitle(/Samuel Lanctot/);
 });
 
+test("public pages stay first-party and record a traffic hit", async ({ page }) => {
+  const beacon = page.waitForResponse(
+    (response) => response.url().includes("/api/traffic") && response.request().method() === "POST",
+    { timeout: 10_000 }
+  );
+  const response = await page.goto("/");
+  const csp = response?.headers()["content-security-policy"] ?? "";
+  expect(csp).not.toContain("googletagmanager.com");
+  expect(csp).not.toContain("google-analytics.com");
+  await expect(page.locator('script[src*="googletagmanager.com"]')).toHaveCount(0);
+  const recorded = await beacon;
+  expect(recorded.status()).toBe(204);
+  const payload = recorded.request().postDataJSON() as { visitorId?: string };
+  expect(payload.visitorId).toMatch(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+  );
+});
+
 test("public pages have distinct metadata and a working share image", async ({ page, request }) => {
   for (const [path, title] of [["/", "Samuel Lanctot"], ["/posts", "Posts"], ["/albums", "Photography"]]) {
     await page.goto(path);

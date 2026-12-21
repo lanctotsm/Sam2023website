@@ -142,3 +142,102 @@ export const contactMessages = sqliteTable("contact_messages", {
   message: text("message").notNull(),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`)
 });
+
+export const trafficDaily = sqliteTable("traffic_daily", {
+  day: text("day").primaryKey(),
+  views: integer("views").notNull().default(0),
+  visitors: integer("visitors").notNull().default(0)
+});
+
+export const trafficPathsDaily = sqliteTable(
+  "traffic_paths_daily",
+  {
+    day: text("day").notNull(),
+    path: text("path").notNull(),
+    views: integer("views").notNull().default(0)
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.day, table.path] })
+  })
+);
+
+export const trafficVisitors = sqliteTable(
+  "traffic_visitors",
+  {
+    day: text("day").notNull(),
+    visitorHash: text("visitor_hash").notNull()
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.day, table.visitorHash] })
+  })
+);
+
+export const trafficCountriesDaily = sqliteTable(
+  "traffic_countries_daily",
+  {
+    day: text("day").notNull(),
+    country: text("country").notNull(),
+    views: integer("views").notNull().default(0),
+    visitors: integer("visitors").notNull().default(0)
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.day, table.country] })
+  })
+);
+
+export const trafficCountryPathsDaily = sqliteTable(
+  "traffic_country_paths_daily",
+  {
+    day: text("day").notNull(),
+    country: text("country").notNull(),
+    path: text("path").notNull(),
+    views: integer("views").notNull().default(0)
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.day, table.country, table.path] })
+  })
+);
+
+export const trafficVisits = sqliteTable(
+  "traffic_visits",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    visitorId: text("visitor_id").notNull(),
+    country: text("country").notNull(),
+    startedAt: text("started_at").notNull(),
+    lastSeenAt: text("last_seen_at").notNull(),
+    landingPath: text("landing_path").notNull(),
+    referrerHost: text("referrer_host"),
+    device: text("device").notNull(),
+    pageCount: integer("page_count").notNull().default(1)
+  },
+  (table) => ({
+    visitorIdx: index("idx_traffic_visits_visitor").on(table.visitorId, table.lastSeenAt),
+    startedIdx: index("idx_traffic_visits_started").on(table.startedAt),
+    countryIdx: index("idx_traffic_visits_country").on(table.country, table.startedAt),
+    lastSeenIdx: index("idx_traffic_visits_last_seen").on(table.lastSeenAt, table.id)
+  })
+);
+
+export const trafficPageViews = sqliteTable(
+  "traffic_page_views",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    visitId: integer("visit_id")
+      .notNull()
+      .references(() => trafficVisits.id, { onDelete: "cascade" }),
+    viewedAt: text("viewed_at").notNull(),
+    path: text("path").notNull(),
+    country: text("country").notNull(),
+    bucketPath: text("bucket_path"),
+    bucketCountry: text("bucket_country"),
+    bucketCountryPath: text("bucket_country_path")
+  },
+  (table) => ({
+    visitIdx: index("idx_traffic_page_views_visit").on(table.visitId, table.id),
+    viewedIdx: index("idx_traffic_page_views_viewed").on(table.viewedAt),
+    pathIdx: index("idx_traffic_page_views_path").on(table.path, table.viewedAt),
+    bucketPathIdx: index("idx_traffic_page_views_bucket_path").on(table.bucketPath, table.viewedAt),
+    bucketCountryIdx: index("idx_traffic_page_views_bucket_country").on(table.bucketCountry, table.viewedAt)
+  })
+);
