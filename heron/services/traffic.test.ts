@@ -323,4 +323,43 @@ describe("recordTrafficHit", () => {
     expect(overflow.some((visit) => visit.country === "FR")).toBe(true);
     sqlite.close();
   });
+
+  it("starts a new visit after the page cap so later hits stay filterable", async () => {
+    const { traffic, sqlite } = await loadTraffic();
+    const visitorId = "2f1c0a6e-4b7d-4c91-9a2e-7d5f1b8c3a10";
+    const start = new Date("2026-12-21T23:59:40.000Z");
+
+    for (let i = 0; i < 100; i += 1) {
+      traffic.recordTrafficHit({
+        path: "/",
+        address: "203.0.113.40",
+        userAgent: "Mozilla/5.0",
+        country: "US",
+        visitorId,
+        now: new Date(start.getTime() + i * 10)
+      });
+    }
+
+    traffic.recordTrafficHit({
+      path: "/posts",
+      address: "203.0.113.40",
+      userAgent: "Mozilla/5.0",
+      country: "US",
+      visitorId,
+      now: new Date("2026-12-22T00:05:00.000Z")
+    });
+
+    const visits = traffic.listTrafficVisits({ visitorId, range: 7 }, new Date("2026-12-22T00:05:00.000Z"));
+    expect(visits).toHaveLength(2);
+    expect(visits[0]?.landingPath).toBe("/posts");
+    expect(visits[1]?.pageCount).toBe(100);
+
+    const nextDayPosts = traffic.listTrafficVisits(
+      { day: "2026-12-22", path: "/posts" },
+      new Date("2026-12-22T00:05:00.000Z")
+    );
+    expect(nextDayPosts).toHaveLength(1);
+    expect(nextDayPosts[0]?.landingPath).toBe("/posts");
+    sqlite.close();
+  });
 });

@@ -5,14 +5,15 @@ type Bucket = {
 
 const buckets = new Map<string, Bucket>();
 const PRUNE_EVERY = 32;
-const PRUNE_AT = 256;
 const MAX_BUCKETS = 10_000;
 let callsSincePrune = 0;
 
 function pruneBuckets(now: number, force: boolean): void {
-  callsSincePrune += 1;
-  if (!force && callsSincePrune < PRUNE_EVERY && buckets.size < PRUNE_AT) {
-    return;
+  if (!force) {
+    callsSincePrune += 1;
+    if (callsSincePrune < PRUNE_EVERY) {
+      return;
+    }
   }
   callsSincePrune = 0;
 

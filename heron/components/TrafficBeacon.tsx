@@ -5,6 +5,7 @@ import { useEffect } from "react";
 
 let lastSentPath = "";
 let lastSentAt = 0;
+let beaconQueue = Promise.resolve();
 
 function shouldSkip(pathname: string): boolean {
   return (
@@ -28,16 +29,21 @@ function sendHit(pathname: string) {
     referrer: document.referrer || null
   });
 
-  // fetch keeps the anonymous visitor cookie; sendBeacon can drop Set-Cookie.
-  void fetch("/api/traffic", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body,
-    credentials: "same-origin",
-    keepalive: true
-  }).catch(() => {
-    // Traffic counts are optional; a failed beacon must not affect the page.
-  });
+  // Wait for the previous response so the first visit's cookie is stored
+  // before the next page view is sent. fetch keeps that cookie; sendBeacon can drop Set-Cookie.
+  beaconQueue = beaconQueue
+    .then(() =>
+      fetch("/api/traffic", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body,
+        credentials: "same-origin",
+        keepalive: true
+      }).then(() => undefined)
+    )
+    .catch(() => {
+      // Traffic counts are optional; a failed beacon must not affect the page.
+    });
 }
 
 export default function TrafficBeacon() {
@@ -48,14 +54,32 @@ export default function TrafficBeacon() {
       return;
     }
 
-    const send = () => sendHit(pathname);
+    let sent = false;
+    const send = () => {
+      if (sent) {
+        return;
+      }
+      sent = true;
+      sendHit(pathname);
+    };
+
+    window.addEventListener("pagehide", send);
+
     if (typeof window.requestIdleCallback === "function") {
       const idleId = window.requestIdleCallback(send, { timeout: 1500 });
-      return () => window.cancelIdleCallback(idleId);
+      return () => {
+        window.cancelIdleCallback(idleId);
+        window.removeEventListener("pagehide", send);
+        send();
+      };
     }
 
     const timer = window.setTimeout(send, 0);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pagehide", send);
+      send();
+    };
   }, [pathname]);
 
   return null;

@@ -214,7 +214,8 @@ export const trafficVisits = sqliteTable(
   (table) => ({
     visitorIdx: index("idx_traffic_visits_visitor").on(table.visitorId, table.lastSeenAt),
     startedIdx: index("idx_traffic_visits_started").on(table.startedAt),
-    countryIdx: index("idx_traffic_visits_country").on(table.country, table.startedAt)
+    countryIdx: index("idx_traffic_visits_country").on(table.country, table.startedAt),
+    lastSeenIdx: index("idx_traffic_visits_last_seen").on(table.lastSeenAt, table.id)
   })
 );
 

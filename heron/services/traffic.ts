@@ -224,28 +224,29 @@ function recordVisitPage(
 
   const lastSeenMs = latest ? Date.parse(latest.lastSeenAt) : Number.NaN;
   const continueVisit =
-    latest != null && Number.isFinite(lastSeenMs) && input.seenMs - lastSeenMs <= TRAFFIC_VISIT_GAP_MS;
+    latest != null &&
+    Number.isFinite(lastSeenMs) &&
+    input.seenMs - lastSeenMs <= TRAFFIC_VISIT_GAP_MS &&
+    latest.pageCount < TRAFFIC_PAGES_PER_VISIT;
 
   if (continueVisit && latest) {
     db.prepare("UPDATE traffic_visits SET last_seen_at = ?, page_count = page_count + 1 WHERE id = ?").run(
       input.seenAt,
       latest.id
     );
-    if (latest.pageCount < TRAFFIC_PAGES_PER_VISIT) {
-      db.prepare(
-        `INSERT INTO traffic_page_views (
-           visit_id, viewed_at, path, country, bucket_path, bucket_country, bucket_country_path
-         ) VALUES (?, ?, ?, ?, ?, ?, ?)`
-      ).run(
-        latest.id,
-        input.seenAt,
-        input.path,
-        input.country,
-        input.bucketPath,
-        input.bucketCountry,
-        input.bucketCountryPath
-      );
-    }
+    db.prepare(
+      `INSERT INTO traffic_page_views (
+         visit_id, viewed_at, path, country, bucket_path, bucket_country, bucket_country_path
+       ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      latest.id,
+      input.seenAt,
+      input.path,
+      input.country,
+      input.bucketPath,
+      input.bucketCountry,
+      input.bucketCountryPath
+    );
     return;
   }
 
