@@ -212,4 +212,115 @@ describe("recordTrafficHit", () => {
     expect(stored).not.toContain("iPhone");
     sqlite.close();
   });
+
+  it("keeps a later country's homepage in that country's path breakdown", async () => {
+    const { traffic, sqlite } = await loadTraffic();
+    const now = new Date("2026-12-21T12:00:00.000Z");
+    const paths = ["/", "/posts", "/resume", "/albums"];
+
+    for (let i = 0; i < 20; i += 1) {
+      const country = `A${String.fromCharCode(65 + i)}`;
+      for (const path of paths) {
+        traffic.recordTrafficHit({
+          path,
+          address: `203.0.113.${i + 1}`,
+          userAgent: "Mozilla/5.0",
+          country,
+          now
+        });
+      }
+    }
+
+    traffic.recordTrafficHit({
+      path: "/",
+      address: "198.51.100.10",
+      userAgent: "Mozilla/5.0",
+      country: "FR",
+      now
+    });
+
+    const france = traffic.getTrafficReport({ country: "FR", range: 7 }, now);
+    expect(france.views).toBe(1);
+    expect(france.paths).toEqual([{ path: "/", views: 1 }]);
+
+    const franceHome = traffic.getTrafficReport({ country: "FR", path: "/", range: 7 }, now);
+    expect(franceHome.views).toBe(1);
+    sqlite.close();
+  });
+
+  it("lists visits that landed in an aggregate bucket or crossed midnight", async () => {
+    const { traffic, sqlite } = await loadTraffic();
+    const visitorId = "2f1c0a6e-4b7d-4c91-9a2e-7d5f1b8c3a10";
+
+    traffic.recordTrafficHit({
+      path: "/missing",
+      address: "203.0.113.20",
+      userAgent: "Mozilla/5.0",
+      country: "US",
+      visitorId,
+      now: new Date("2026-12-21T23:55:00.000Z")
+    });
+    traffic.recordTrafficHit({
+      path: "/posts",
+      address: "203.0.113.20",
+      userAgent: "Mozilla/5.0",
+      country: "US",
+      visitorId,
+      now: new Date("2026-12-22T00:05:00.000Z")
+    });
+
+    const otherVisits = traffic.listTrafficVisits(
+      { day: "2026-12-21", path: "/other" },
+      new Date("2026-12-22T00:05:00.000Z")
+    );
+    expect(otherVisits).toHaveLength(1);
+    expect(traffic.getTrafficVisit(otherVisits[0]!.id)?.pages.map((page) => page.path)).toEqual([
+      "/missing",
+      "/posts"
+    ]);
+
+    const nextDay = traffic.listTrafficVisits(
+      { day: "2026-12-22" },
+      new Date("2026-12-22T00:05:00.000Z")
+    );
+    expect(nextDay).toHaveLength(1);
+
+    const nextDayHome = traffic.listTrafficVisits(
+      { day: "2026-12-22", path: "/missing" },
+      new Date("2026-12-22T00:05:00.000Z")
+    );
+    expect(nextDayHome).toHaveLength(0);
+
+    const nextDayPosts = traffic.listTrafficVisits(
+      { day: "2026-12-22", path: "/posts" },
+      new Date("2026-12-22T00:05:00.000Z")
+    );
+    expect(nextDayPosts).toHaveLength(1);
+
+    for (let i = 0; i < 40; i += 1) {
+      const country = `${String.fromCharCode(65 + Math.floor(i / 26))}${String.fromCharCode(65 + (i % 26))}`;
+      traffic.recordTrafficHit({
+        path: "/",
+        address: `198.51.100.${i + 1}`,
+        userAgent: "Mozilla/5.0",
+        country,
+        now: new Date("2026-12-23T01:00:00.000Z")
+      });
+    }
+    traffic.recordTrafficHit({
+      path: "/",
+      address: "198.51.100.80",
+      userAgent: "Mozilla/5.0",
+      country: "FR",
+      visitorId: "3a2b1c0d-4e5f-4789-8abc-def012345678",
+      now: new Date("2026-12-23T01:10:00.000Z")
+    });
+
+    const overflow = traffic.listTrafficVisits(
+      { day: "2026-12-23", country: "ZZ" },
+      new Date("2026-12-23T01:10:00.000Z")
+    );
+    expect(overflow.some((visit) => visit.country === "FR")).toBe(true);
+    sqlite.close();
+  });
 });

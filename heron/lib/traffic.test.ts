@@ -17,6 +17,7 @@ describe("normalizeTrafficPath", () => {
     expect(normalizeTrafficPath("/")).toBe("/");
     expect(normalizeTrafficPath("/posts")).toBe("/posts");
     expect(normalizeTrafficPath("/posts/hello-world?ref=nav")).toBe("/posts/hello-world");
+    expect(normalizeTrafficPath("/posts/Release_Notes")).toBe("/posts/Release_Notes");
     expect(normalizeTrafficPath("/albums/trip/")).toBe("/albums/trip");
     expect(normalizeTrafficPath("/resume")).toBe("/resume");
   });
@@ -62,6 +63,7 @@ describe("traffic helpers", () => {
   it("keeps a safe path on a visit even when daily totals bucket it", () => {
     expect(normalizeVisitPath("/secret")).toBe("/secret");
     expect(normalizeVisitPath("/posts/hello-world?ref=nav")).toBe("/posts/hello-world");
+    expect(normalizeVisitPath("/posts/Release_Notes")).toBe("/posts/Release_Notes");
     expect(normalizeVisitPath("/posts/Not A Slug")).toBe("/other");
     expect(normalizeVisitPath("/admin/traffic")).toBeNull();
   });

@@ -9,10 +9,10 @@ export const TRAFFIC_PAGES_PER_VISIT = 100;
 export const TRAFFIC_VISIT_LIST_LIMIT = 40;
 
 const VISITOR_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const SAFE_VISIT_PATH = /^\/(?:[a-z0-9]+(?:[/_-][a-z0-9]+)*)?$/;
+const SAFE_VISIT_PATH = /^\/(?:[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*)?$/;
 
 const STATIC_PATHS = new Set(["/", "/resume", "/posts", "/albums"]);
-const DETAIL_PATH = /^\/(posts|albums)\/([a-z0-9]+(?:-[a-z0-9]+)*)$/;
+const DETAIL_PATH = /^\/(posts|albums)\/([A-Za-z0-9_-]+)$/;
 const BOT_UA =
   /bot|crawler|spider|slurp|facebookexternalhit|preview|pingdom|lighthouse|scrapy|python-requests|curl\/|wget\//i;
 

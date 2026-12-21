@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clientAddress, isCrossSiteMutation } from "./request-guards";
+import { clientAddress, isCrossSiteMutation, requestUsesHttps } from "./request-guards";
 
 function request(init: {
   method?: string;
@@ -76,6 +76,33 @@ describe("isCrossSiteMutation", () => {
           origin: "http://localhost:3000",
           host: "localhost:3000"
         }
+      }))).toBe(false);
+    } finally {
+      if (previous === undefined) {
+        delete process.env.NEXTAUTH_URL;
+      } else {
+        process.env.NEXTAUTH_URL = previous;
+      }
+    }
+  });
+});
+
+describe("requestUsesHttps", () => {
+  it("treats the configured public HTTPS site as HTTPS when the proxy omits the proto header", () => {
+    const previous = process.env.NEXTAUTH_URL;
+    process.env.NEXTAUTH_URL = "https://example.com";
+    try {
+      expect(requestUsesHttps(request({
+        url: "http://example.com/api/traffic",
+        headers: { host: "example.com" }
+      }))).toBe(true);
+      expect(requestUsesHttps(request({
+        url: "http://localhost:3000/api/traffic",
+        headers: { host: "localhost:3000" }
+      }))).toBe(false);
+      expect(requestUsesHttps(request({
+        url: "http://example.com/api/traffic",
+        headers: { host: "example.com", "x-forwarded-proto": "http" }
       }))).toBe(false);
     } finally {
       if (previous === undefined) {

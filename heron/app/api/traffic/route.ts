@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { errorResponse } from "@/lib/api-utils";
 import { BoundedBodyError, readBoundedJson } from "@/lib/bounded-json";
 import { rateLimit } from "@/lib/rate-limit";
-import { clientAddress } from "@/lib/request-guards";
+import { clientAddress, requestUsesHttps } from "@/lib/request-guards";
 import {
   TRAFFIC_VISITOR_COOKIE,
   isBotUserAgent,
@@ -17,14 +17,6 @@ const MAX_BODY_BYTES = 1024;
 const WINDOW_MS = 60_000;
 const LIMIT = 60;
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
-
-function requestIsHttps(request: Request): boolean {
-  const forwarded = request.headers.get("x-forwarded-proto");
-  if (forwarded) {
-    return forwarded.split(",")[0]?.trim() === "https";
-  }
-  return new URL(request.url).protocol === "https:";
-}
 
 export async function POST(request: Request) {
   if (!rateLimit(`traffic:${clientAddress(request)}`, LIMIT, WINDOW_MS)) {
@@ -70,7 +62,11 @@ export async function POST(request: Request) {
     response.cookies.set(TRAFFIC_VISITOR_COOKIE, recorded.visitorId, {
       httpOnly: true,
       sameSite: "lax",
-      secure: requestIsHttps(request),
+      secure: requestUsesHttps({
+        method: request.method,
+        url: request.url,
+        headers: request.headers
+      }),
       path: "/",
       maxAge: COOKIE_MAX_AGE
     });

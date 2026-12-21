@@ -83,6 +83,36 @@ function sameSiteHost(hostHeader: string, site: URL): boolean {
   }
 }
 
+function requestHost(request: GuardRequest): string | null {
+  const forwardedHost = request.headers.get("x-forwarded-host");
+  const host = (forwardedHost ? forwardedHost.split(",")[0] : request.headers.get("host"))?.trim();
+  return host || null;
+}
+
+/**
+ * True when the browser reached the site over HTTPS.
+ * Apache may omit X-Forwarded-Proto while proxying to Node over HTTP, so a
+ * matching NEXTAUTH_URL host is treated as HTTPS when that URL is HTTPS.
+ */
+export function requestUsesHttps(request: GuardRequest): boolean {
+  const forwarded = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+  if (forwarded) {
+    return forwarded === "https";
+  }
+
+  const site = canonicalSite();
+  const host = requestHost(request);
+  if (site?.protocol === "https:" && host && sameSiteHost(host, site)) {
+    return true;
+  }
+
+  try {
+    return new URL(request.url).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The origin the browser used. Prefer Host / X-Forwarded-* over request.url,
  * which can be an internal bind address such as 0.0.0.0.
@@ -93,8 +123,7 @@ function sameSiteHost(hostHeader: string, site: URL): boolean {
  * When that host is the configured public site, use NEXTAUTH_URL's origin.
  */
 function expectedOrigin(request: GuardRequest, requestUrl: URL): string | null {
-  const forwardedHost = request.headers.get("x-forwarded-host");
-  const host = (forwardedHost ? forwardedHost.split(",")[0] : request.headers.get("host"))?.trim();
+  const host = requestHost(request);
   if (!host) {
     return requestUrl.origin;
   }

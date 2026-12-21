@@ -227,11 +227,16 @@ export const trafficPageViews = sqliteTable(
       .references(() => trafficVisits.id, { onDelete: "cascade" }),
     viewedAt: text("viewed_at").notNull(),
     path: text("path").notNull(),
-    country: text("country").notNull()
+    country: text("country").notNull(),
+    bucketPath: text("bucket_path"),
+    bucketCountry: text("bucket_country"),
+    bucketCountryPath: text("bucket_country_path")
   },
   (table) => ({
     visitIdx: index("idx_traffic_page_views_visit").on(table.visitId, table.id),
     viewedIdx: index("idx_traffic_page_views_viewed").on(table.viewedAt),
-    pathIdx: index("idx_traffic_page_views_path").on(table.path, table.viewedAt)
+    pathIdx: index("idx_traffic_page_views_path").on(table.path, table.viewedAt),
+    bucketPathIdx: index("idx_traffic_page_views_bucket_path").on(table.bucketPath, table.viewedAt),
+    bucketCountryIdx: index("idx_traffic_page_views_bucket_country").on(table.bucketCountry, table.viewedAt)
   })
 );

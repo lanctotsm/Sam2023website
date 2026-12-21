@@ -162,8 +162,8 @@ function countryPathForDay(day: string, country: string, path: string): string {
   return cappedValue(
     "SELECT 1 AS ok FROM traffic_country_paths_daily WHERE day = ? AND country = ? AND path = ?",
     [day, country, path],
-    "SELECT COUNT(*) AS n FROM traffic_country_paths_daily WHERE day = ?",
-    [day],
+    "SELECT COUNT(*) AS n FROM traffic_country_paths_daily WHERE day = ? AND country = ?",
+    [day, country],
     path,
     TRAFFIC_COUNTRY_PATH_LIMIT_PER_DAY,
     TRAFFIC_OTHER_PATH
@@ -203,6 +203,9 @@ function recordVisitPage(
     visitorId: string;
     country: string;
     path: string;
+    bucketPath: string;
+    bucketCountry: string;
+    bucketCountryPath: string;
     referrerHost: string | null;
     device: "mobile" | "desktop";
     seenAt: string;
@@ -230,8 +233,18 @@ function recordVisitPage(
     );
     if (latest.pageCount < TRAFFIC_PAGES_PER_VISIT) {
       db.prepare(
-        "INSERT INTO traffic_page_views (visit_id, viewed_at, path, country) VALUES (?, ?, ?, ?)"
-      ).run(latest.id, input.seenAt, input.path, input.country);
+        `INSERT INTO traffic_page_views (
+           visit_id, viewed_at, path, country, bucket_path, bucket_country, bucket_country_path
+         ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        latest.id,
+        input.seenAt,
+        input.path,
+        input.country,
+        input.bucketPath,
+        input.bucketCountry,
+        input.bucketCountryPath
+      );
     }
     return;
   }
@@ -253,8 +266,18 @@ function recordVisitPage(
     );
 
   db.prepare(
-    "INSERT INTO traffic_page_views (visit_id, viewed_at, path, country) VALUES (?, ?, ?, ?)"
-  ).run(Number(inserted.lastInsertRowid), input.seenAt, input.path, input.country);
+    `INSERT INTO traffic_page_views (
+       visit_id, viewed_at, path, country, bucket_path, bucket_country, bucket_country_path
+     ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    Number(inserted.lastInsertRowid),
+    input.seenAt,
+    input.path,
+    input.country,
+    input.bucketPath,
+    input.bucketCountry,
+    input.bucketCountryPath
+  );
 }
 
 export function recordTrafficHit(input: {
@@ -317,6 +340,9 @@ export function recordTrafficHit(input: {
       visitorId,
       country,
       path: visitPath,
+      bucketPath: path,
+      bucketCountry: storedCountry,
+      bucketCountryPath: countryPath,
       referrerHost: input.referrerHost ?? null,
       device: trafficDevice(input.userAgent),
       seenAt,
@@ -526,7 +552,7 @@ export function listTrafficVisits(query: TrafficQuery = {}, now = new Date()): T
   cleanupTraffic(now);
   const { since, until } = visitWindow(query, now);
   const country = query.country ? normalizeTrafficCountry(query.country) : null;
-  const path = query.path ? normalizeVisitPath(query.path) ?? normalizeTrafficPath(query.path) : null;
+  const path = query.path ? normalizeTrafficPath(query.path) : null;
   const visitorId = isTrafficVisitorId(query.visitorId) ? query.visitorId : null;
   const db = sqlite();
 
@@ -534,20 +560,49 @@ export function listTrafficVisits(query: TrafficQuery = {}, now = new Date()): T
     .prepare(
       `SELECT ${VISIT_SELECT}
        FROM traffic_visits
-       WHERE started_at >= ? AND started_at <= ?
-         AND (? IS NULL OR country = ?)
-         AND (? IS NULL OR visitor_id = ?)
-         AND (
-           ? IS NULL OR EXISTS (
-             SELECT 1 FROM traffic_page_views
-             WHERE traffic_page_views.visit_id = traffic_visits.id
-               AND traffic_page_views.path = ?
-           )
+       WHERE (? IS NULL OR visitor_id = ?)
+         AND EXISTS (
+           SELECT 1 FROM traffic_page_views
+           WHERE traffic_page_views.visit_id = traffic_visits.id
+             AND traffic_page_views.viewed_at >= ?
+             AND traffic_page_views.viewed_at <= ?
+             AND (
+               ? IS NULL
+               OR COALESCE(traffic_page_views.bucket_country, traffic_page_views.country) = ?
+             )
+             AND (
+               ? IS NULL
+               OR (
+                 ? IS NULL
+                 AND COALESCE(traffic_page_views.bucket_path, traffic_page_views.path) = ?
+               )
+               OR (
+                 ? IS NOT NULL
+                 AND COALESCE(
+                   traffic_page_views.bucket_country_path,
+                   traffic_page_views.bucket_path,
+                   traffic_page_views.path
+                 ) = ?
+               )
+             )
          )
        ORDER BY last_seen_at DESC, id DESC
        LIMIT ?`
     )
-    .all(since, until, country, country, visitorId, visitorId, path, path, TRAFFIC_VISIT_LIST_LIMIT) as TrafficVisitRow[];
+    .all(
+      visitorId,
+      visitorId,
+      since,
+      until,
+      country,
+      country,
+      path,
+      country,
+      path,
+      country,
+      path,
+      TRAFFIC_VISIT_LIST_LIMIT
+    ) as TrafficVisitRow[];
 }
 
 export function getTrafficVisit(id: number): TrafficVisitDetail | null {

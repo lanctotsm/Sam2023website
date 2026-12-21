@@ -46,6 +46,34 @@ describe("POST /api/traffic", () => {
       referrerHost: "www.google.com"
     });
     expect(res.headers.get("set-cookie")).toContain("heron_vid=2f1c0a6e-4b7d-4c91-9a2e-7d5f1b8c3a10");
+    expect(res.headers.get("set-cookie")).not.toContain("Secure");
+  });
+
+  it("sets a Secure visitor cookie on the public HTTPS site behind the proxy", async () => {
+    const previous = process.env.NEXTAUTH_URL;
+    process.env.NEXTAUTH_URL = "https://samlanctot.com";
+    try {
+      const res = await POST(
+        new Request("http://samlanctot.com/api/traffic", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "user-agent": "Mozilla/5.0",
+            "x-forwarded-for": "203.0.113.10",
+            host: "samlanctot.com"
+          },
+          body: JSON.stringify({ path: "/" })
+        })
+      );
+      expect(res.status).toBe(204);
+      expect(res.headers.get("set-cookie")).toContain("Secure");
+    } finally {
+      if (previous === undefined) {
+        delete process.env.NEXTAUTH_URL;
+      } else {
+        process.env.NEXTAUTH_URL = previous;
+      }
+    }
   });
 
   it("ignores admin paths and crawlers", async () => {
