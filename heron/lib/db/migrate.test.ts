@@ -70,4 +70,18 @@ describe("migrateIfNeeded", () => {
 
     expect(table).toEqual({ name: "contact_messages" });
   });
+
+  it("indexes contact messages by created_at", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "heron-migrate-"));
+    tempDirs.push(dir);
+    const sqlite = new Database(path.join(dir, "cms.db"), { timeout: 8000 });
+    migrateIfNeeded(sqlite);
+
+    const index = sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_contact_messages_created_at'")
+      .get();
+    sqlite.close();
+
+    expect(index).toEqual({ name: "idx_contact_messages_created_at" });
+  });
 });

@@ -1,16 +1,35 @@
 import { NextResponse } from "next/server";
 import { errorResponse } from "@/lib/api-utils";
 import { BoundedBodyError, readBoundedJson } from "@/lib/bounded-json";
+import { CONTACT_FORM_CLOSED_MESSAGE } from "@/lib/contact-form-guard";
 import { loadContactMailConfig, sendContactMail } from "@/lib/contact-mail";
 import { parseContactSubmission } from "@/lib/contact-submission";
 import { rateLimit } from "@/lib/rate-limit";
 import { clientAddress } from "@/lib/request-guards";
-import { createContactMessage } from "@/services/contact-messages";
+import { acceptContactSubmission, getContactFormAvailability } from "@/services/contact-messages";
 
 const MAX_BODY_BYTES = 16 * 1024;
 
 const WINDOW_MS = 10 * 60 * 1000;
 const LIMIT = 5;
+const STATUS_WINDOW_MS = 60 * 1000;
+const STATUS_LIMIT = 60;
+
+function closedResponse() {
+    return errorResponse(CONTACT_FORM_CLOSED_MESSAGE, 503);
+}
+
+export async function GET(request: Request) {
+    if (!rateLimit(`contact-status:${clientAddress(request)}`, STATUS_LIMIT, STATUS_WINDOW_MS)) {
+        return errorResponse("Please wait a few minutes and try again.", 429);
+    }
+
+    const availability = getContactFormAvailability();
+    return NextResponse.json(
+        { available: availability.available },
+        { headers: { "Cache-Control": "no-store" } }
+    );
+}
 
 export async function POST(request: Request) {
     if (!rateLimit(`contact:${clientAddress(request)}`, LIMIT, WINDOW_MS)) {
@@ -35,11 +54,20 @@ export async function POST(request: Request) {
         return NextResponse.json({ ok: true });
     }
 
+    if (!getContactFormAvailability().available) {
+        return closedResponse();
+    }
+
+    let accepted: ReturnType<typeof acceptContactSubmission>;
     try {
-        await createContactMessage(parsed.value);
+        accepted = acceptContactSubmission(parsed.value);
     } catch {
         console.error("Failed to store contact message.");
         return errorResponse("Something went wrong. Please try again.", 500);
+    }
+
+    if (accepted.status === "closed") {
+        return closedResponse();
     }
 
     const mail = await loadContactMailConfig();

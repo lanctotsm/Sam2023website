@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { POST } from "./route";
+import { GET, POST } from "./route";
+import { CONTACT_FORM_CLOSED_MESSAGE } from "@/lib/contact-form-guard";
 import { resetRateLimits } from "@/lib/rate-limit";
 
 vi.mock("@/services/contact-messages", () => ({
-    createContactMessage: vi.fn()
+    acceptContactSubmission: vi.fn(),
+    getContactFormAvailability: vi.fn()
 }));
 
 vi.mock("@/lib/contact-mail", () => ({
@@ -11,7 +13,7 @@ vi.mock("@/lib/contact-mail", () => ({
     sendContactMail: vi.fn()
 }));
 
-const { createContactMessage } = await import("@/services/contact-messages");
+const { acceptContactSubmission, getContactFormAvailability } = await import("@/services/contact-messages");
 const { loadContactMailConfig, sendContactMail } = await import("@/lib/contact-mail");
 
 const message = {
@@ -31,11 +33,45 @@ function post(body: unknown, address = "203.0.113.10") {
     });
 }
 
+function get(address = "203.0.113.10") {
+    return new Request("http://localhost:3000/api/contact", {
+        method: "GET",
+        headers: { "x-forwarded-for": address }
+    });
+}
+
+describe("GET /api/contact", () => {
+    beforeEach(() => {
+        resetRateLimits();
+        vi.mocked(getContactFormAvailability).mockReset();
+        vi.mocked(getContactFormAvailability).mockReturnValue({ available: true, disabledUntil: null });
+    });
+
+    it("reports that the form is open", async () => {
+        const res = await GET(get());
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ available: true });
+        expect(res.headers.get("Cache-Control")).toBe("no-store");
+    });
+
+    it("reports that the form is closed without a reopen time", async () => {
+        vi.mocked(getContactFormAvailability).mockReturnValue({
+            available: false,
+            disabledUntil: "2026-12-22T15:00:00.000Z"
+        });
+        const res = await GET(get("203.0.113.20"));
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ available: false });
+    });
+});
+
 describe("POST /api/contact", () => {
     beforeEach(() => {
         resetRateLimits();
-        vi.mocked(createContactMessage).mockReset();
-        vi.mocked(createContactMessage).mockResolvedValue({ id: 1 } as never);
+        vi.mocked(acceptContactSubmission).mockReset();
+        vi.mocked(acceptContactSubmission).mockReturnValue({ status: "accepted", id: 1 });
+        vi.mocked(getContactFormAvailability).mockReset();
+        vi.mocked(getContactFormAvailability).mockReturnValue({ available: true, disabledUntil: null });
         vi.mocked(loadContactMailConfig).mockReset();
         vi.mocked(loadContactMailConfig).mockResolvedValue(null);
         vi.mocked(sendContactMail).mockReset();
@@ -48,7 +84,7 @@ describe("POST /api/contact", () => {
         const text = await res.text();
         expect(JSON.parse(text)).toEqual({ ok: true });
         expect(text).not.toContain("@");
-        expect(createContactMessage).toHaveBeenCalledWith(message);
+        expect(acceptContactSubmission).toHaveBeenCalledWith(message);
         expect(sendContactMail).not.toHaveBeenCalled();
     });
 
@@ -63,13 +99,13 @@ describe("POST /api/contact", () => {
         expect(res.status).toBe(200);
         const text = await res.text();
         expect(text).not.toContain("inbox@example.com");
-        expect(createContactMessage).toHaveBeenCalled();
+        expect(acceptContactSubmission).toHaveBeenCalled();
     });
 
     it("does not store a honeypot submission", async () => {
         const res = await POST(post({ ...message, hp_token: "bot" }, "203.0.113.12"));
         expect(res.status).toBe(200);
-        expect(createContactMessage).not.toHaveBeenCalled();
+        expect(acceptContactSubmission).not.toHaveBeenCalled();
     });
 
     it("rejects a body larger than 16KB before storing it", async () => {
@@ -85,13 +121,13 @@ describe("POST /api/contact", () => {
             })
         );
         expect(res.status).toBe(413);
-        expect(createContactMessage).not.toHaveBeenCalled();
+        expect(acceptContactSubmission).not.toHaveBeenCalled();
     });
 
     it("returns 400 for an empty message", async () => {
         const res = await POST(post({ ...message, message: "" }, "203.0.113.13"));
         expect(res.status).toBe(400);
-        expect(createContactMessage).not.toHaveBeenCalled();
+        expect(acceptContactSubmission).not.toHaveBeenCalled();
     });
 
     it("returns 429 after the per-address limit", async () => {
@@ -105,9 +141,34 @@ describe("POST /api/contact", () => {
     });
 
     it("returns 500 when the message cannot be stored", async () => {
-        vi.mocked(createContactMessage).mockRejectedValue(new Error("db down"));
+        vi.mocked(acceptContactSubmission).mockImplementation(() => {
+            throw new Error("db down");
+        });
         const res = await POST(post(message, "203.0.113.15"));
         expect(res.status).toBe(500);
+        expect(sendContactMail).not.toHaveBeenCalled();
+    });
+
+    it("returns 503 when the form is already closed for the day", async () => {
+        vi.mocked(getContactFormAvailability).mockReturnValue({
+            available: false,
+            disabledUntil: "2026-12-22T15:00:00.000Z"
+        });
+        const res = await POST(post(message, "203.0.113.17"));
+        expect(res.status).toBe(503);
+        expect(await res.json()).toEqual({ error: CONTACT_FORM_CLOSED_MESSAGE });
+        expect(acceptContactSubmission).not.toHaveBeenCalled();
+        expect(sendContactMail).not.toHaveBeenCalled();
+    });
+
+    it("returns 503 when accepting the message trips the hourly cap", async () => {
+        vi.mocked(acceptContactSubmission).mockReturnValue({
+            status: "closed",
+            disabledUntil: "2026-12-22T15:00:00.000Z"
+        });
+        const res = await POST(post(message, "203.0.113.18"));
+        expect(res.status).toBe(503);
+        expect(await res.json()).toEqual({ error: CONTACT_FORM_CLOSED_MESSAGE });
         expect(sendContactMail).not.toHaveBeenCalled();
     });
 });
