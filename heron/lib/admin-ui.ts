@@ -38,6 +38,7 @@ export const ADMIN_NAV_ITEMS = [
   { href: "/admin/media", label: "Media Library" },
   { href: "/admin/resume", label: "Resume" },
   { href: "/admin/messages", label: "Messages" },
+  { href: "/admin/traffic", label: "Traffic" },
   { href: "/admin/users", label: "Users" },
   { href: "/admin/settings", label: "Settings" },
   { href: "/upload", label: "Upload Photos" }
@@ -49,5 +50,6 @@ export const ADMIN_HOME_TILES = [
   { href: "/admin/posts", kicker: "Writing", label: "Posts" },
   { href: "/admin/media", kicker: "Library", label: "Media" },
   { href: "/admin/messages", kicker: "Inbox", label: "Messages" },
+  { href: "/admin/traffic", kicker: "Visits", label: "Traffic" },
   { href: "/admin/users", kicker: "Access", label: "Users" }
 ] as const;

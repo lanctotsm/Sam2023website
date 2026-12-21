@@ -69,7 +69,6 @@ jobs:
       - name: Build Heron app
         env:
           NEXT_PUBLIC_IMAGE_BASE_URL: ${{ secrets.S3_PUBLIC_BASE_URL }}
-          HERON_SAM_PUBLIC_GTM_ID: ${{ secrets.HERON_SAM_PUBLIC_GTM_ID }}
           NEXTAUTH_URL: ${{ secrets.NEXTAUTH_URL }}
           NEXTAUTH_SECRET: ${{ secrets.NEXTAUTH_SECRET }}
           # Site title (GitHub Environment variable, not a secret)
@@ -305,7 +304,6 @@ jobs:
           S3_BUCKET=${{ secrets.CMS_BUCKET_NAME }}
           CMS_DB_BACKUP_BUCKET=${{ steps.storage-info.outputs.backup_bucket }}
           S3_PUBLIC_BASE_URL=${{ secrets.S3_PUBLIC_BASE_URL }}
-          HERON_SAM_PUBLIC_GTM_ID=${{ secrets.HERON_SAM_PUBLIC_GTM_ID }}
           AWS_ACCESS_KEY_ID=${{ secrets.APP_AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY=${{ secrets.APP_AWS_SECRET_ACCESS_KEY }}
           GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }}

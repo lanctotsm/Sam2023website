@@ -103,7 +103,7 @@ graph TD
    npm run dev
    ```
 
-Google Tag Manager loads only when `HERON_SAM_PUBLIC_GTM_ID` is set. Put the container ID in `heron/.env.local` for local use. Production reads the GitHub Actions secret `HERON_SAM_PUBLIC_GTM_ID`. Restart or rebuild after changing it.
+Public pages send a small first-party beacon to `/api/traffic`. Heron stores daily view and visitor totals, keeps 90 days, and shows them at `/admin/traffic`. Visitor hashes last only for the current UTC day. Addresses, full user agents, query strings, and referrers are not stored.
 
 ### Resume builder
 

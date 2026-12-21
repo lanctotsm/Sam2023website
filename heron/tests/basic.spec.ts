@@ -5,22 +5,17 @@ test("has title", async ({ page }) => {
   await expect(page).toHaveTitle(/Samuel Lanctot/);
 });
 
-test("loads Google Tag Manager only when a container ID is configured", async ({ page }) => {
-  const gtmId = (process.env.HERON_SAM_PUBLIC_GTM_ID || "").trim();
+test("public pages stay first-party and record a traffic hit", async ({ page }) => {
+  const beacon = page.waitForResponse(
+    (response) => response.url().includes("/api/traffic") && response.request().method() === "POST",
+    { timeout: 10_000 }
+  );
   const response = await page.goto("/");
   const csp = response?.headers()["content-security-policy"] ?? "";
-
-  if (!/^GTM-[A-Z0-9]+$/.test(gtmId)) {
-    expect(csp).not.toContain("googletagmanager.com");
-    await expect(page.locator('script[src*="googletagmanager.com/gtm.js"]')).toHaveCount(0);
-    return;
-  }
-
-  expect(csp).toContain("https://www.googletagmanager.com");
-  expect(csp).toContain("https://*.google-analytics.com");
-  await expect(
-    page.locator(`script[src="https://www.googletagmanager.com/gtm.js?id=${gtmId}"]`)
-  ).toHaveCount(1);
+  expect(csp).not.toContain("googletagmanager.com");
+  expect(csp).not.toContain("google-analytics.com");
+  await expect(page.locator('script[src*="googletagmanager.com"]')).toHaveCount(0);
+  expect((await beacon).status()).toBe(204);
 });
 
 test("public pages have distinct metadata and a working share image", async ({ page, request }) => {

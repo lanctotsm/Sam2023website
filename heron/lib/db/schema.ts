@@ -142,3 +142,32 @@ export const contactMessages = sqliteTable("contact_messages", {
   message: text("message").notNull(),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`)
 });
+
+export const trafficDaily = sqliteTable("traffic_daily", {
+  day: text("day").primaryKey(),
+  views: integer("views").notNull().default(0),
+  visitors: integer("visitors").notNull().default(0)
+});
+
+export const trafficPathsDaily = sqliteTable(
+  "traffic_paths_daily",
+  {
+    day: text("day").notNull(),
+    path: text("path").notNull(),
+    views: integer("views").notNull().default(0)
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.day, table.path] })
+  })
+);
+
+export const trafficVisitors = sqliteTable(
+  "traffic_visitors",
+  {
+    day: text("day").notNull(),
+    visitorHash: text("visitor_hash").notNull()
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.day, table.visitorHash] })
+  })
+);
