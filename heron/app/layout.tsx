@@ -4,6 +4,10 @@ import Navigation from "@/components/Navigation";
 import NavStyleProvider from "@/components/NavStyleProvider";
 import Footer from "@/components/Footer";
 import Providers from "@/app/providers";
+import {
+  SiteGoogleTagManager,
+  SiteGoogleTagManagerNoscript
+} from "@/components/SiteGoogleTagManager";
 import { getSetting } from "@/services/settings";
 import { siteFontsClassName } from "@/lib/siteFonts";
 import { DEFAULT_SITE_TITLE, SITE_DESCRIPTION, SITE_NAME, SOCIAL_IMAGE, siteUrl } from "@/lib/site-metadata";
@@ -85,9 +89,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           href={`${baseUrl.replace(/\/+$/, "")}/feed.xml`}
         />
       </head>
+      <SiteGoogleTagManager />
       <body
         className={`m-0 flex min-h-svh flex-col bg-canvas text-chestnut-dark dark:bg-dark-canvas dark:text-dark-text ${siteFontsClassName}`}
       >
+        <SiteGoogleTagManagerNoscript />
         <a
           href="#main-content"
           className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-chestnut focus:px-4 focus:py-3 focus:text-desert-tan"

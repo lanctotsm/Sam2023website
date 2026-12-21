@@ -27,6 +27,19 @@ function imageRemotePatterns() {
   return patterns;
 }
 
+// Keep in sync with lib/gtm.ts. Unset env uses the site container; empty disables it.
+function isGoogleTagManagerEnabled() {
+  const raw = process.env.NEXT_PUBLIC_GTM_ID;
+  if (raw == null) {
+    return true;
+  }
+  const trimmed = String(raw).trim();
+  if (!trimmed) {
+    return false;
+  }
+  return /^GTM-[A-Z0-9]+$/.test(trimmed);
+}
+
 function imageHostSources() {
   // Only the official sign-in mark. A path in img-src does not allow the rest of the host.
   const sources = [
@@ -36,23 +49,43 @@ function imageHostSources() {
     "https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg"
   ];
   const raw = process.env.NEXT_PUBLIC_IMAGE_BASE_URL;
-  if (!raw) {
-    return sources.join(" ");
+  if (raw) {
+    try {
+      sources.push(new URL(raw).origin);
+    } catch {
+      // Same as remotePatterns: a bad base URL is omitted from img-src.
+    }
   }
-  try {
-    sources.push(new URL(raw).origin);
-  } catch {
-    // Same as remotePatterns: a bad base URL is omitted from img-src.
+  if (isGoogleTagManagerEnabled()) {
+    // Google Tag Manager and GA4 measurement pixels. See:
+    // https://developers.google.com/tag-platform/security/guides/csp
+    sources.push(
+      "https://www.googletagmanager.com",
+      "https://*.google-analytics.com"
+    );
   }
   return sources.join(" ");
 }
 
 function securityHeaders() {
   const httpsSite = (process.env.NEXTAUTH_URL || "").startsWith("https://");
+  const gtmEnabled = isGoogleTagManagerEnabled();
   const scriptSrc = ["'self'", "'unsafe-inline'"];
   // The dev server's React refresh runtime evaluates code. Production does not.
   if (process.env.NODE_ENV !== "production") {
     scriptSrc.push("'unsafe-eval'");
+  }
+  if (gtmEnabled) {
+    scriptSrc.push("https://www.googletagmanager.com");
+  }
+
+  const connectSrc = ["'self'"];
+  if (gtmEnabled) {
+    connectSrc.push(
+      "https://www.googletagmanager.com",
+      "https://*.google-analytics.com",
+      "https://*.google.com"
+    );
   }
 
   const csp = [
@@ -65,7 +98,8 @@ function securityHeaders() {
     "style-src 'self' 'unsafe-inline'",
     `img-src ${imageHostSources()}`,
     "font-src 'self'",
-    "connect-src 'self'",
+    `connect-src ${connectSrc.join(" ")}`,
+    gtmEnabled ? "frame-src 'self' https://www.googletagmanager.com" : null,
     httpsSite ? "upgrade-insecure-requests" : null
   ]
     .filter(Boolean)

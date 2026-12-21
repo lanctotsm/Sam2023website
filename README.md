@@ -103,6 +103,8 @@ graph TD
    npm run dev
    ```
 
+Google Tag Manager loads container `GTM-W3F65BVG` by default. Override it with `NEXT_PUBLIC_GTM_ID` in `heron/.env.local`, or set that variable empty to disable Tag Manager. Rebuild after changing it because `NEXT_PUBLIC_*` values are inlined at build time.
+
 ### Resume builder
 
 The resume is edited at `/admin/resume`, stored as a JSON Resume v1.0.0 document in SQLite, and served at `/resume` (with Schema.org JSON-LD). `GET /api/resume/export` downloads the portable `resume.json`; `GET /api/resume/pdf` redirects to a PDF typeset by [Typst](https://typst.app) (`heron/resume-template/`), rendered on save and published to S3.

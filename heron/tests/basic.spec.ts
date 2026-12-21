@@ -5,6 +5,17 @@ test("has title", async ({ page }) => {
   await expect(page).toHaveTitle(/Samuel Lanctot/);
 });
 
+test("loads Google Tag Manager for the site container", async ({ page }) => {
+  const response = await page.goto("/");
+  const csp = response?.headers()["content-security-policy"] ?? "";
+  expect(csp).toContain("https://www.googletagmanager.com");
+  expect(csp).toContain("https://*.google-analytics.com");
+
+  await expect(
+    page.locator('script[src="https://www.googletagmanager.com/gtm.js?id=GTM-W3F65BVG"]')
+  ).toHaveCount(1);
+});
+
 test("public pages have distinct metadata and a working share image", async ({ page, request }) => {
   for (const [path, title] of [["/", "Samuel Lanctot"], ["/posts", "Posts"], ["/albums", "Photography"]]) {
     await page.goto(path);
