@@ -85,7 +85,7 @@ export default function TrafficDashboard({
 
   const colors = dark
     ? { views: "#ece2c8", visitors: "#ce793a", grid: "#3a3532", text: "#ece2c8", surface: "#232120" }
-    : { views: "#480903", visitors: "#ce793a", grid: "#d9c69a", text: "#5c4d17", surface: "#fffaf1" };
+    : { views: "#480903", visitors: "#ce793a", grid: "#e5e5e5", text: "#5c4d17", surface: "#ffffff" };
 
   const countryRows = useMemo(
     () =>
@@ -120,7 +120,7 @@ export default function TrafficDashboard({
         {empty ? (
           <p className="mt-2 text-olive dark:text-dark-muted">No visits recorded yet.</p>
         ) : (
-          <div className="mt-3 h-72 w-full min-w-0">
+          <div className="mt-3 h-72 w-full min-w-0 rounded-lg bg-white dark:bg-dark-bg">
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart
                 data={series}
@@ -180,7 +180,7 @@ export default function TrafficDashboard({
           {countryRows.length === 0 ? (
             <p className="mt-2 text-olive dark:text-dark-muted">No country totals yet.</p>
           ) : (
-            <div className="mt-3 w-full min-w-0" style={{ height: Math.max(220, countryRows.length * 36) }}>
+            <div className="mt-3 w-full min-w-0 rounded-lg bg-white dark:bg-dark-bg" style={{ height: Math.max(220, countryRows.length * 36) }}>
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                   data={countryRows}
@@ -220,7 +220,7 @@ export default function TrafficDashboard({
           {paths.length === 0 ? (
             <p className="mt-2 text-olive dark:text-dark-muted">No page totals yet.</p>
           ) : (
-            <div className="mt-3 w-full min-w-0" style={{ height: Math.max(220, paths.length * 36) }}>
+            <div className="mt-3 w-full min-w-0 rounded-lg bg-white dark:bg-dark-bg" style={{ height: Math.max(220, paths.length * 36) }}>
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                   data={paths}
