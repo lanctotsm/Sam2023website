@@ -15,7 +15,12 @@ test("public pages stay first-party and record a traffic hit", async ({ page }) 
   expect(csp).not.toContain("googletagmanager.com");
   expect(csp).not.toContain("google-analytics.com");
   await expect(page.locator('script[src*="googletagmanager.com"]')).toHaveCount(0);
-  expect((await beacon).status()).toBe(204);
+  const recorded = await beacon;
+  expect(recorded.status()).toBe(204);
+  const payload = recorded.request().postDataJSON() as { visitorId?: string };
+  expect(payload.visitorId).toMatch(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+  );
 });
 
 test("public pages have distinct metadata and a working share image", async ({ page, request }) => {

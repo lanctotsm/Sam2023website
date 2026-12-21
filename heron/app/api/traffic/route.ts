@@ -6,6 +6,7 @@ import { clientAddress, requestUsesHttps } from "@/lib/request-guards";
 import {
   TRAFFIC_VISITOR_COOKIE,
   isBotUserAgent,
+  isTrafficVisitorId,
   normalizeReferrerHost,
   normalizeTrafficPath,
   readTrafficVisitorCookie
@@ -46,6 +47,12 @@ export async function POST(request: Request) {
 
   const referrer =
     body && typeof body === "object" && "referrer" in body ? (body as { referrer: unknown }).referrer : null;
+  const bodyVisitorId =
+    body && typeof body === "object" && "visitorId" in body ? (body as { visitorId: unknown }).visitorId : null;
+  const cookieVisitorId = readTrafficVisitorCookie(request.headers.get("cookie"));
+  const visitorId =
+    cookieVisitorId ??
+    (typeof bodyVisitorId === "string" && isTrafficVisitorId(bodyVisitorId) ? bodyVisitorId : null);
 
   try {
     const address = clientAddress(request);
@@ -54,7 +61,7 @@ export async function POST(request: Request) {
       address,
       userAgent,
       country: lookupTrafficCountry(address),
-      visitorId: readTrafficVisitorCookie(request.headers.get("cookie")),
+      visitorId,
       referrerHost: normalizeReferrerHost(referrer, request.headers.get("host"))
     });
 

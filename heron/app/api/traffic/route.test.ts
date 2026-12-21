@@ -49,6 +49,33 @@ describe("POST /api/traffic", () => {
     expect(res.headers.get("set-cookie")).not.toContain("Secure");
   });
 
+  it("uses the beacon visitor id when the cookie is not stored yet", async () => {
+    const visitorId = "7c2e1a90-4b6d-4f18-9a31-2d8c5e7b1a04";
+    const res = await POST(post({ path: "/posts", visitorId }));
+    expect(res.status).toBe(204);
+    expect(recordTrafficHit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        path: "/posts",
+        visitorId
+      })
+    );
+  });
+
+  it("prefers the visitor cookie over a different beacon visitor id", async () => {
+    const res = await POST(
+      post(
+        { path: "/", visitorId: "7c2e1a90-4b6d-4f18-9a31-2d8c5e7b1a04" },
+        { cookie: "heron_vid=2f1c0a6e-4b7d-4c91-9a2e-7d5f1b8c3a10" }
+      )
+    );
+    expect(res.status).toBe(204);
+    expect(recordTrafficHit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        visitorId: "2f1c0a6e-4b7d-4c91-9a2e-7d5f1b8c3a10"
+      })
+    );
+  });
+
   it("sets a Secure visitor cookie on the public HTTPS site behind the proxy", async () => {
     const previous = process.env.NEXTAUTH_URL;
     process.env.NEXTAUTH_URL = "https://samlanctot.com";
