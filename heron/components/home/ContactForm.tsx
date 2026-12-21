@@ -1,14 +1,20 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { homeBodyStyle } from "@/components/home/homeSectionStyles";
+import { CONTACT_FORM_CLOSED_MESSAGE } from "@/lib/contact-form-guard";
 
 const fieldClass =
     "w-full rounded-lg border border-desert-tan-dark bg-white px-3 py-2.5 text-chestnut-dark outline-none transition placeholder:text-olive/70 focus:border-chestnut focus:ring-2 focus:ring-chestnut/20 dark:border-dark-muted dark:bg-dark-bg dark:text-dark-text dark:placeholder:text-dark-muted/60 dark:focus:border-caramel";
 
 const labelClass = "mb-1 block text-left text-sm font-semibold text-chestnut-dark dark:text-dark-text";
 
-type Status = { type: "idle" } | { type: "sending" } | { type: "sent" } | { type: "error"; message: string };
+type Status =
+    | { type: "idle" }
+    | { type: "sending" }
+    | { type: "sent" }
+    | { type: "closed" }
+    | { type: "error"; message: string };
 
 export function ContactForm() {
     const [name, setName] = useState("");
@@ -17,12 +23,40 @@ export function ContactForm() {
     const [trap, setTrap] = useState("");
     const [status, setStatus] = useState<Status>({ type: "idle" });
 
+    useEffect(() => {
+        let cancelled = false;
+        fetch("/api/contact", { cache: "no-store" })
+            .then(async (response) => {
+                const payload = (await response.json().catch(() => null)) as { available?: unknown } | null;
+                if (!cancelled && payload && payload.available === false) {
+                    setStatus({ type: "closed" });
+                }
+            })
+            .catch(() => {
+                // Keep the form up if the status check fails; POST still enforces the cap.
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
     const sendAnother = () => {
         setName("");
         setEmail("");
         setMessage("");
         setTrap("");
-        setStatus({ type: "idle" });
+        fetch("/api/contact", { cache: "no-store" })
+            .then(async (response) => {
+                const payload = (await response.json().catch(() => null)) as { available?: unknown } | null;
+                if (payload && payload.available === false) {
+                    setStatus({ type: "closed" });
+                    return;
+                }
+                setStatus({ type: "idle" });
+            })
+            .catch(() => {
+                setStatus({ type: "idle" });
+            });
     };
 
     const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -37,6 +71,10 @@ export function ContactForm() {
             });
             const payload = (await response.json().catch(() => null)) as { error?: unknown } | null;
             if (!response.ok) {
+                if (response.status === 503) {
+                    setStatus({ type: "closed" });
+                    return;
+                }
                 const messageText =
                     payload && typeof payload.error === "string" && payload.error.trim()
                         ? payload.error
@@ -49,6 +87,16 @@ export function ContactForm() {
             setStatus({ type: "error", message: "Something went wrong. Please try again." });
         }
     };
+
+    if (status.type === "closed") {
+        return (
+            <div className="mx-auto max-w-xl text-center" style={homeBodyStyle} role="status">
+                <p className="m-0 text-[1.05rem] text-chestnut-dark dark:text-dark-text">
+                    {CONTACT_FORM_CLOSED_MESSAGE}
+                </p>
+            </div>
+        );
+    }
 
     if (status.type === "sent") {
         return (

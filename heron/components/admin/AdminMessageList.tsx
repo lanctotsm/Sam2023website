@@ -35,10 +35,12 @@ const saveButtonClass =
 
 export default function AdminMessageList({
     mail,
-    messages
+    messages,
+    formClosedUntil
 }: {
     mail: ContactNotifyView;
     messages: AdminContactMessage[];
+    formClosedUntil?: string | null;
 }) {
     const { confirm } = useDialog();
     const [rows, setRows] = useState(messages);
@@ -97,6 +99,12 @@ export default function AdminMessageList({
                         ? "New messages are saved here and a copy is emailed."
                         : "New messages are saved here. Email notification is off."}
                 </p>
+                {formClosedUntil ? (
+                    <p className="mt-2 text-sm text-copper" role="status">
+                        The public contact form is closed until {formatWhen(formClosedUntil)} after 10 messages
+                        arrived in an hour.
+                    </p>
+                ) : null}
             </section>
 
             <section className={adminCardClass}>

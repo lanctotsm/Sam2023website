@@ -135,13 +135,19 @@ export const settings = sqliteTable("settings", {
   updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`)
 });
 
-export const contactMessages = sqliteTable("contact_messages", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  name: text("name").notNull(),
-  email: text("email").notNull(),
-  message: text("message").notNull(),
-  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`)
-});
+export const contactMessages = sqliteTable(
+  "contact_messages",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    name: text("name").notNull(),
+    email: text("email").notNull(),
+    message: text("message").notNull(),
+    createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`)
+  },
+  (table) => ({
+    createdAtIdx: index("idx_contact_messages_created_at").on(table.createdAt)
+  })
+);
 
 export const trafficDaily = sqliteTable("traffic_daily", {
   day: text("day").primaryKey(),
