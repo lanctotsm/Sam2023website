@@ -6,18 +6,18 @@ import {
 } from "./gtm";
 
 describe("resolveGtmId", () => {
-  const original = process.env.NEXT_PUBLIC_GTM_ID;
+  const original = process.env.HERON_SAM_PUBLIC_GTM_ID;
 
   afterEach(() => {
     if (original === undefined) {
-      delete process.env.NEXT_PUBLIC_GTM_ID;
+      delete process.env.HERON_SAM_PUBLIC_GTM_ID;
     } else {
-      process.env.NEXT_PUBLIC_GTM_ID = original;
+      process.env.HERON_SAM_PUBLIC_GTM_ID = original;
     }
   });
 
   it("disables Tag Manager when the env var is unset", () => {
-    delete process.env.NEXT_PUBLIC_GTM_ID;
+    delete process.env.HERON_SAM_PUBLIC_GTM_ID;
     expect(resolveGtmId()).toBe("");
     expect(resolveGtmId(undefined)).toBe("");
     expect(isGoogleTagManagerEnabled()).toBe(false);

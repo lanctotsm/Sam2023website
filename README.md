@@ -103,7 +103,7 @@ graph TD
    npm run dev
    ```
 
-Google Tag Manager loads only when `NEXT_PUBLIC_GTM_ID` is set. Put the container ID in `heron/.env.local` for local use. Production reads the GitHub Actions secret `NEXT_PUBLIC_GTM_ID` at build time. Rebuild after changing it because `NEXT_PUBLIC_*` values are inlined at build time.
+Google Tag Manager loads only when `HERON_SAM_PUBLIC_GTM_ID` is set. Put the container ID in `heron/.env.local` for local use. Production reads the GitHub Actions secret `HERON_SAM_PUBLIC_GTM_ID`. Restart or rebuild after changing it.
 
 ### Resume builder
 

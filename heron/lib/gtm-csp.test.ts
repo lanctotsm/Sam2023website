@@ -13,20 +13,20 @@ async function contentSecurityPolicy(): Promise<string> {
 }
 
 describe("Google Tag Manager CSP", () => {
-  const originalGtmId = process.env.NEXT_PUBLIC_GTM_ID;
+  const originalGtmId = process.env.HERON_SAM_PUBLIC_GTM_ID;
   const originalNodeEnv = process.env.NODE_ENV;
 
   afterEach(() => {
     if (originalGtmId === undefined) {
-      delete process.env.NEXT_PUBLIC_GTM_ID;
+      delete process.env.HERON_SAM_PUBLIC_GTM_ID;
     } else {
-      process.env.NEXT_PUBLIC_GTM_ID = originalGtmId;
+      process.env.HERON_SAM_PUBLIC_GTM_ID = originalGtmId;
     }
     process.env.NODE_ENV = originalNodeEnv;
   });
 
   it("allows the Tag Manager and GA4 hosts when the container is enabled", async () => {
-    process.env.NEXT_PUBLIC_GTM_ID = "GTM-TEST123";
+    process.env.HERON_SAM_PUBLIC_GTM_ID = "GTM-TEST123";
     process.env.NODE_ENV = "production";
 
     const csp = await contentSecurityPolicy();
@@ -37,7 +37,7 @@ describe("Google Tag Manager CSP", () => {
   });
 
   it("leaves the original policy unchanged when Tag Manager is disabled", async () => {
-    delete process.env.NEXT_PUBLIC_GTM_ID;
+    delete process.env.HERON_SAM_PUBLIC_GTM_ID;
     process.env.NODE_ENV = "production";
 
     const csp = await contentSecurityPolicy();

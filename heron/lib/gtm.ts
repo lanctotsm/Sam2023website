@@ -1,11 +1,11 @@
 const GTM_ID_PATTERN = /^GTM-[A-Z0-9]+$/;
 
 /**
- * Resolve the GTM container ID from NEXT_PUBLIC_GTM_ID.
+ * Resolve the GTM container ID from HERON_SAM_PUBLIC_GTM_ID.
  * Unset, empty, or invalid values disable Tag Manager.
  */
 export function resolveGtmId(
-  raw: string | undefined = process.env.NEXT_PUBLIC_GTM_ID
+  raw: string | undefined = process.env.HERON_SAM_PUBLIC_GTM_ID
 ): string {
   if (raw === undefined) {
     return "";
@@ -20,7 +20,7 @@ export function resolveGtmId(
 }
 
 export function isGoogleTagManagerEnabled(
-  raw: string | undefined = process.env.NEXT_PUBLIC_GTM_ID
+  raw: string | undefined = process.env.HERON_SAM_PUBLIC_GTM_ID
 ): boolean {
   return resolveGtmId(raw) !== "";
 }

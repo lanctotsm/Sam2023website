@@ -29,7 +29,7 @@ function imageRemotePatterns() {
 
 // Keep in sync with lib/gtm.ts. Tag Manager stays off unless a valid ID is set.
 function isGoogleTagManagerEnabled() {
-  const raw = process.env.NEXT_PUBLIC_GTM_ID;
+  const raw = process.env.HERON_SAM_PUBLIC_GTM_ID;
   if (raw == null) {
     return false;
   }

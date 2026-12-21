@@ -6,7 +6,7 @@ test("has title", async ({ page }) => {
 });
 
 test("loads Google Tag Manager only when a container ID is configured", async ({ page }) => {
-  const gtmId = (process.env.NEXT_PUBLIC_GTM_ID || "").trim();
+  const gtmId = (process.env.HERON_SAM_PUBLIC_GTM_ID || "").trim();
   const response = await page.goto("/");
   const csp = response?.headers()["content-security-policy"] ?? "";
 
