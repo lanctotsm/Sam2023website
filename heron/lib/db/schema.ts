@@ -171,3 +171,29 @@ export const trafficVisitors = sqliteTable(
     pk: primaryKey({ columns: [table.day, table.visitorHash] })
   })
 );
+
+export const trafficCountriesDaily = sqliteTable(
+  "traffic_countries_daily",
+  {
+    day: text("day").notNull(),
+    country: text("country").notNull(),
+    views: integer("views").notNull().default(0),
+    visitors: integer("visitors").notNull().default(0)
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.day, table.country] })
+  })
+);
+
+export const trafficCountryPathsDaily = sqliteTable(
+  "traffic_country_paths_daily",
+  {
+    day: text("day").notNull(),
+    country: text("country").notNull(),
+    path: text("path").notNull(),
+    views: integer("views").notNull().default(0)
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.day, table.country, table.path] })
+  })
+);

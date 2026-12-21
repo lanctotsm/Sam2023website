@@ -4,6 +4,7 @@ import { BoundedBodyError, readBoundedJson } from "@/lib/bounded-json";
 import { rateLimit } from "@/lib/rate-limit";
 import { clientAddress } from "@/lib/request-guards";
 import { isBotUserAgent, normalizeTrafficPath } from "@/lib/traffic";
+import { lookupTrafficCountry } from "@/lib/traffic-geo";
 import { recordTrafficHit } from "@/services/traffic";
 
 const MAX_BODY_BYTES = 512;
@@ -38,10 +39,12 @@ export async function POST(request: Request) {
   }
 
   try {
+    const address = clientAddress(request);
     recordTrafficHit({
       path,
-      address: clientAddress(request),
-      userAgent
+      address,
+      userAgent,
+      country: lookupTrafficCountry(address)
     });
   } catch {
     console.error("Failed to record traffic.");

@@ -103,7 +103,7 @@ graph TD
    npm run dev
    ```
 
-Public pages send a small first-party beacon to `/api/traffic`. Heron stores daily view and visitor totals, keeps 90 days, and shows them at `/admin/traffic`. Visitor hashes last only for the current UTC day. Addresses, full user agents, query strings, and referrers are not stored.
+Public pages send a small first-party beacon to `/api/traffic`. Heron stores daily view, visitor, page, and country totals, keeps 90 days, and shows charts plus drill-down at `/admin/traffic`. Country is resolved from the request address, then the address is discarded. Visitor hashes last only for the current UTC day. Addresses, full user agents, query strings, and referrers are not stored. Country lookup uses IP2Location LITE data from https://lite.ip2location.com.
 
 ### Resume builder
 

@@ -33,7 +33,8 @@ describe("POST /api/traffic", () => {
     expect(recordTrafficHit).toHaveBeenCalledWith({
       path: "/posts/hello",
       address: "203.0.113.10",
-      userAgent: "Mozilla/5.0"
+      userAgent: "Mozilla/5.0",
+      country: "XX"
     });
   });
 

@@ -90,6 +90,8 @@ test.describe("Admin authentication UI", () => {
         await page.goto("/admin/traffic");
         await expect(page.getByRole("heading", { name: "Traffic" })).toBeVisible();
         await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Views by day" })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Countries" })).toBeVisible();
         await expect(page.getByText(/Daily totals older than 90 days/)).toBeVisible();
     });
 });
