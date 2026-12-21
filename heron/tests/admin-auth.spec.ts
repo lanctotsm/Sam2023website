@@ -94,5 +94,12 @@ test.describe("Admin authentication UI", () => {
         await expect(page.getByRole("heading", { name: "Countries" })).toBeVisible();
         await expect(page.getByRole("heading", { name: "Recent visits" })).toBeVisible();
         await expect(page.getByText(/older than 90 days/)).toBeVisible();
+        await expect(
+            page.getByText("Samuel Lanctot uses the IP2Location LITE database for")
+        ).toBeVisible();
+        await expect(page.getByRole("link", { name: "IP geolocation" })).toHaveAttribute(
+            "href",
+            "https://www.ip2location.com"
+        );
     });
 });
