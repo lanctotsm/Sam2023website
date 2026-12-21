@@ -11,8 +11,8 @@ import {
 describe("contact form guard", () => {
     const now = new Date("2026-12-21T15:00:00.000Z");
 
-    it("shows a generic out of order message", () => {
-        expect(CONTACT_FORM_CLOSED_MESSAGE).toBe("The contact form is out of order.");
+    it("shows an under construction message", () => {
+        expect(CONTACT_FORM_CLOSED_MESSAGE).toBe("👷 The contact form is under construction.");
     });
 
     it("looks back one hour and disables for a full day", () => {
