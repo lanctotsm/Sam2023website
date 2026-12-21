@@ -1,4 +1,3 @@
-import path from "path";
 import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 
@@ -7,7 +6,12 @@ import { serializeImage } from "@/lib/serializers";
 import { getImageById, updateImage } from "@/services/images";
 import { deleteObjects, putObject } from "@/lib/s3";
 import { processImage } from "@/lib/image-processing";
-import { ALLOWED_IMAGE_TYPES, MAX_UPLOAD_BYTES } from "@/lib/upload-limits";
+import {
+  extensionForSharpFormat,
+  isAllowedDeclaredImageType,
+  sniffImageMime
+} from "@/lib/image-bytes";
+import { MAX_UPLOAD_BYTES } from "@/lib/upload-limits";
 import { revalidatePublicContent } from "@/lib/revalidate-public";
 
 export async function PUT(
@@ -38,16 +42,28 @@ export async function PUT(
   if (file.size > MAX_UPLOAD_BYTES) {
     return errorResponse("file exceeds max size", 400);
   }
-  const contentType = file.type || "image/jpeg";
-  if (!ALLOWED_IMAGE_TYPES.test(contentType)) {
+  if (!isAllowedDeclaredImageType(file.type)) {
     return errorResponse("unsupported file type", 400);
   }
 
   const buffer = Buffer.from(await file.arrayBuffer());
-  const processed = await processImage(buffer);
+  if (!sniffImageMime(buffer)) {
+    return errorResponse("unsupported file type", 400);
+  }
+
+  let processed;
+  try {
+    processed = await processImage(buffer);
+  } catch {
+    return errorResponse("unsupported file type", 400);
+  }
+
+  const ext = extensionForSharpFormat(processed.format);
+  if (!ext) {
+    return errorResponse("unsupported file type", 400);
+  }
 
   const uuid = randomUUID();
-  const ext = path.extname(file.name) || ".jpg";
   const keyThumb = `uploads/${uuid}/thumb.jpg`;
   const keyLarge = `uploads/${uuid}/large.jpg`;
   const keyOriginal = `uploads/${uuid}/original${ext}`;

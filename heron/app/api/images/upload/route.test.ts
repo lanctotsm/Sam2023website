@@ -32,7 +32,14 @@ const { addAlbumImage } = await import("@/services/albumImages");
 const { putObject } = await import("@/lib/s3");
 const { processImage } = await import("@/lib/image-processing");
 
+const JPEG_BYTES = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+
+function jpegFile(name = "photo.jpg", type = "image/jpeg") {
+  return new File([JPEG_BYTES], name, { type });
+}
+
 const mockProcessed = {
+  format: "jpeg",
   thumb: { buffer: Buffer.from("thumb"), width: 100, height: 80 },
   large: { buffer: Buffer.from("large"), width: 800, height: 600 },
   original: {
@@ -118,7 +125,7 @@ describe("POST /api/images/upload", () => {
 
   it("returns 201 with one file and creates image with variant keys", async () => {
     vi.mocked(getAuthUser).mockResolvedValue(MOCK_AUTH_USER as never);
-    const file = new File([new Blob(["\xff\xd8\xff"])], "photo.jpg", { type: "image/jpeg" });
+    const file = jpegFile("photo.jpg");
     const res = await POST(formRequestWithFiles([file]));
     expect(res.status).toBe(201);
     const data = await res.json();
@@ -158,7 +165,7 @@ describe("POST /api/images/upload", () => {
 
   it("returns 201 and calls addAlbumImage when album_id provided", async () => {
     vi.mocked(getAuthUser).mockResolvedValue(MOCK_AUTH_USER as never);
-    const file = new File([new Blob(["\xff\xd8\xff"])], "a.jpg", { type: "image/jpeg" });
+    const file = jpegFile("a.jpg");
     const res = await POST(formRequestWithFiles([file], { album_id: "5" }));
     expect(res.status).toBe(201);
     expect(addAlbumImage).toHaveBeenCalledWith(5, 42, 0);
@@ -166,7 +173,7 @@ describe("POST /api/images/upload", () => {
 
   it("does not link to an album when album_id is a prefixed numeric string", async () => {
     vi.mocked(getAuthUser).mockResolvedValue(MOCK_AUTH_USER as never);
-    const file = new File([new Blob(["\xff\xd8\xff"])], "a.jpg", { type: "image/jpeg" });
+    const file = jpegFile("a.jpg");
     const res = await POST(formRequestWithFiles([file], { album_id: "1abc" }));
     expect(res.status).toBe(201);
     expect(addAlbumImage).not.toHaveBeenCalled();
@@ -174,7 +181,7 @@ describe("POST /api/images/upload", () => {
 
   it("passes caption and alt_text to createImage", async () => {
     vi.mocked(getAuthUser).mockResolvedValue(MOCK_AUTH_USER as never);
-    const file = new File([new Blob(["\xff\xd8\xff"])], "a.jpg", { type: "image/jpeg" });
+    const file = jpegFile("a.jpg");
     await POST(formRequestWithFiles([file], { caption: "A caption", alt_text: "Alt" }));
     expect(createImage).toHaveBeenCalledWith(
       expect.objectContaining({ caption: "A caption", altText: "Alt" })
@@ -215,6 +222,50 @@ describe("POST /api/images/upload", () => {
     expect(res.status).toBe(400);
     const data = await res.json();
     expect(data.error).toMatch(/exceeds max size/);
+    expect(processImage).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 when bytes are not a real image", async () => {
+    vi.mocked(getAuthUser).mockResolvedValue(MOCK_AUTH_USER as never);
+    const file = new File([new Blob(["not-an-image"])], "photo.jpg", { type: "image/jpeg" });
+    const res = await POST(formRequestWithFiles([file]));
+    expect(res.status).toBe(400);
+    const data = await res.json();
+    expect(data.error).toMatch(/unsupported type/);
+    expect(processImage).not.toHaveBeenCalled();
+  });
+
+  it("accepts an empty declared type when magic bytes are a JPEG", async () => {
+    vi.mocked(getAuthUser).mockResolvedValue(MOCK_AUTH_USER as never);
+    const file = jpegFile("photo.jpg", "");
+    const res = await POST(formRequestWithFiles([file]));
+    expect(res.status).toBe(201);
+    expect(processImage).toHaveBeenCalledTimes(1);
+  });
+
+  it("stores the original using the Sharp format extension", async () => {
+    vi.mocked(getAuthUser).mockResolvedValue(MOCK_AUTH_USER as never);
+    vi.mocked(processImage).mockResolvedValue({
+      ...mockProcessed,
+      format: "png",
+      original: { ...mockProcessed.original, contentType: "image/png" }
+    } as never);
+    const file = jpegFile("photo.jpg");
+    const res = await POST(formRequestWithFiles([file]));
+    expect(res.status).toBe(201);
+    const updateArg = vi.mocked(updateImage).mock.calls[0][1] as { s3KeyOriginal: string };
+    expect(updateArg.s3KeyOriginal).toMatch(/original\.png$/);
+  });
+
+  it("returns 400 when too many files are uploaded", async () => {
+    vi.mocked(getAuthUser).mockResolvedValue(MOCK_AUTH_USER as never);
+    const files = Array.from({ length: 51 }, (_, index) => {
+      return jpegFile(`photo-${index}.jpg`);
+    });
+    const res = await POST(formRequestWithFiles(files));
+    expect(res.status).toBe(400);
+    const data = await res.json();
+    expect(data.error).toMatch(/at most 50 files/);
     expect(processImage).not.toHaveBeenCalled();
   });
 });

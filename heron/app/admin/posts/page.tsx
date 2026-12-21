@@ -14,6 +14,7 @@ import {
   adminLabelClass as labelClass
 } from "@/lib/admin-ui";
 import { buildImageUrl } from "@/lib/images";
+import { MAX_UPLOAD_FILES } from "@/lib/upload-limits";
 import AlbumSelectModal from "@/components/AlbumSelectModal";
 import MarkdownPreview from "@/components/MarkdownPreview";
 import AdminPostsList from "@/components/admin/AdminPostsList";
@@ -234,12 +235,17 @@ export default function AdminPostsPage() {
 
     setUploadingInline(true);
     try {
-      const formData = new FormData();
-      for (const file of files) {
-        formData.append("files", file);
+      if (files.length > MAX_UPLOAD_FILES) {
+        throw new Error(`Too many files selected. Upload ${MAX_UPLOAD_FILES} images or fewer at a time.`);
       }
-      const uploaded = await uploadImages(formData);
-      const markdownSnippets = uploaded.images.map((image) => {
+      const uploadedImages: Awaited<ReturnType<typeof uploadImages>>["images"] = [];
+      for (const file of files) {
+        const formData = new FormData();
+        formData.append("files", file);
+        const uploaded = await uploadImages(formData);
+        uploadedImages.push(...uploaded.images);
+      }
+      const markdownSnippets = uploadedImages.map((image) => {
         const alt = image.alt_text || image.caption || image.name || "Image";
         const url = buildImageUrl(image.s3_key);
         return `![${alt}](${url})`;
@@ -248,10 +254,10 @@ export default function AdminPostsPage() {
       insertMarkdownAtCursor(combined);
       setOwnedImageIds((prev) => {
         const base = prev || [];
-        const incoming = uploaded.images.map((img) => img.id);
+        const incoming = uploadedImages.map((img) => img.id);
         return Array.from(new Set([...base, ...incoming]));
       });
-      toast.success(`Inserted ${uploaded.images.length} image markdown link(s).`);
+      toast.success(`Inserted ${uploadedImages.length} image markdown link(s).`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to upload image";
       setError(msg);

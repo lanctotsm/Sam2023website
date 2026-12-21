@@ -1,4 +1,3 @@
-import path from "path";
 import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 
@@ -6,6 +5,7 @@ import { errorResponse, getAuthUser, parseId } from "@/lib/api-utils";
 import { serializeImage } from "@/lib/serializers";
 import { getImageById, updateImage } from "@/services/images";
 import { deleteObjects, getObject, putObject } from "@/lib/s3";
+import { extensionForSharpFormat } from "@/lib/image-bytes";
 import { processImage, rotateImage } from "@/lib/image-processing";
 import { revalidatePublicContent } from "@/lib/revalidate-public";
 
@@ -58,9 +58,12 @@ export async function PATCH(
     const buffer = await getObject(key);
     const rotated = await rotateImage(buffer, rotate as Rotation);
     const processed = await processImage(rotated);
+    const ext = extensionForSharpFormat(processed.format);
+    if (!ext) {
+      return errorResponse("unsupported image format", 400);
+    }
 
     const uuid = randomUUID();
-    const ext = path.extname(originalKey) || ".jpg";
     const keyThumb = `uploads/${uuid}/thumb.jpg`;
     const keyLarge = `uploads/${uuid}/large.jpg`;
     const keyOriginal = `uploads/${uuid}/original${ext}`;

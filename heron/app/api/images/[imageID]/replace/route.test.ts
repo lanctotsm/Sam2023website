@@ -34,6 +34,7 @@ vi.mock("@/lib/image-processing", () => ({
   processImage: vi.fn().mockResolvedValue({
     thumb: { buffer: Buffer.from("thumb") },
     large: { buffer: Buffer.from("large"), width: 100, height: 100 },
+    format: "jpeg",
     original: { buffer: Buffer.from("orig"), contentType: "image/jpeg" }
   })
 }));
@@ -115,13 +116,26 @@ describe("IMAGES /api/images/[imageID]/replace", () => {
     expect(res.status).toBe(400);
   });
 
+  it("returns 400 when bytes are not a real image", async () => {
+    vi.mocked(getAuthUser).mockResolvedValue(MOCK_AUTH_USER as never);
+    vi.mocked(getImageById).mockResolvedValue(imageRow as never);
+    const formData = new FormData();
+    formData.append("file", new Blob(["not-an-image"], { type: "image/jpeg" }), "photo.jpg");
+    const res = await PUT(new Request("http://x", { method: "PUT", body: formData }), {
+      params: getParams({ imageID: "1" })
+    });
+    expect(res.status).toBe(400);
+    const data = await res.json();
+    expect(data.error).toMatch(/unsupported file type/);
+  });
+
   it("returns 200 and updated image when valid", async () => {
     vi.mocked(getAuthUser).mockResolvedValue(MOCK_AUTH_USER as never);
     vi.mocked(getImageById).mockResolvedValue(imageRow as never);
     vi.mocked(updateImage).mockResolvedValue({ ...imageRow, caption: "New" } as never);
 
     const formData = new FormData();
-    formData.append("file", new Blob(["x".repeat(100)], { type: "image/jpeg" }), "photo.jpg");
+    formData.append("file", new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: "image/jpeg" }), "photo.jpg");
     const res = await PUT(new Request("http://x", { method: "PUT", body: formData }), {
       params: getParams({ imageID: "1" })
     });
@@ -137,7 +151,7 @@ describe("IMAGES /api/images/[imageID]/replace", () => {
     vi.mocked(updateImage).mockResolvedValue(null);
 
     const formData = new FormData();
-    formData.append("file", new Blob(["x".repeat(100)], { type: "image/jpeg" }), "photo.jpg");
+    formData.append("file", new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: "image/jpeg" }), "photo.jpg");
     const res = await PUT(new Request("http://x", { method: "PUT", body: formData }), {
       params: getParams({ imageID: "1" })
     });
@@ -156,7 +170,7 @@ describe("IMAGES /api/images/[imageID]/replace", () => {
     vi.mocked(deleteObjects).mockRejectedValue(new Error("s3 unavailable"));
 
     const formData = new FormData();
-    formData.append("file", new Blob(["x".repeat(100)], { type: "image/jpeg" }), "photo.jpg");
+    formData.append("file", new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: "image/jpeg" }), "photo.jpg");
     const res = await PUT(new Request("http://x", { method: "PUT", body: formData }), {
       params: getParams({ imageID: "1" })
     });

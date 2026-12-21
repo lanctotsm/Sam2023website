@@ -41,4 +41,12 @@ describe("upload-limits", () => {
     expect(ALLOWED_IMAGE_TYPES.test("image/webp")).toBe(true);
     expect(ALLOWED_IMAGE_TYPES.test("image/svg+xml")).toBe(false);
   });
+
+  it("caps zip and batch sizes from the per-file limit", async () => {
+    const limits = await loadLimits();
+    expect(limits.MAX_UPLOAD_FILES).toBe(50);
+    expect(limits.MAX_ZIP_IMAGE_COUNT).toBe(50);
+    expect(limits.MAX_ZIP_BYTES).toBe(limits.MAX_UPLOAD_BYTES * 4);
+    expect(limits.MAX_ZIP_UNCOMPRESSED_BYTES).toBe(limits.MAX_UPLOAD_BYTES * 8);
+  });
 });

@@ -15,6 +15,7 @@ import {
   prepareUploadFiles,
 } from "@/lib/upload-utils";
 import { postFormDataWithProgress } from "@/lib/upload-with-progress";
+import { MAX_UPLOAD_FILES } from "@/lib/upload-limits";
 import {
   adminCardClass as cardClass,
   adminInputClass as inputClass,
@@ -78,6 +79,9 @@ export default function AdminMediaPage() {
       if (result.reason === "zip") {
         setError("Failed to extract images from zip file");
         toast.error("Failed to extract images from zip file");
+      } else if (result.reason === "too-many") {
+        setError(`Too many files selected. Upload ${MAX_UPLOAD_FILES} images or fewer at a time.`);
+        toast.error("Too many files selected.");
       } else {
         const maxMB = maxUploadMegabytes();
         setError(`Some files exceed ${maxMB}MB limit: ${result.oversizedNames.join(", ")}`);
@@ -144,24 +148,28 @@ export default function AdminMediaPage() {
     setStatus("Uploading...");
     setUploadProgress(0);
 
-    const formData = new FormData();
-    formData.append("caption", caption);
-    formData.append("alt_text", altText);
-    for (const file of files) {
-      formData.append("files", file);
-    }
-
     try {
-      const data = await postFormDataWithProgress<{ images: ImageMeta[] }>({
-        url: `${API_BASE}/images/upload`,
-        formData,
-        onProgress: setUploadProgress
-      });
-      setImages((prev) => [...data.images, ...prev]);
+      const uploaded: ImageMeta[] = [];
+      for (let index = 0; index < files.length; index++) {
+        const formData = new FormData();
+        formData.append("caption", caption);
+        formData.append("alt_text", altText);
+        formData.append("files", files[index]);
+        const data = await postFormDataWithProgress<{ images: ImageMeta[] }>({
+          url: `${API_BASE}/images/upload`,
+          formData,
+          onProgress: (percent) => {
+            const overall = Math.round(((index + percent / 100) / files.length) * 100);
+            setUploadProgress(overall);
+          }
+        });
+        uploaded.push(...data.images);
+      }
+      setImages((prev) => [...uploaded, ...prev]);
       setFiles([]);
       setCaption("");
       setAltText("");
-      toast.success(`${data.images.length} image(s) uploaded.`);
+      toast.success(`${uploaded.length} image(s) uploaded.`);
       if (fileInputRef.current) fileInputRef.current.value = "";
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Upload failed";
