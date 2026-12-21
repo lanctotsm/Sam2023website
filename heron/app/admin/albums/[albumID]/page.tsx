@@ -18,6 +18,7 @@ import {
   prepareUploadFiles
 } from "@/lib/upload-utils";
 import { parseId } from "@/lib/parse-id";
+import { MAX_UPLOAD_FILES } from "@/lib/upload-limits";
 import {
   adminCardClass as cardClass,
   adminInputClass as inputClass,
@@ -262,6 +263,9 @@ export default function AdminAlbumEditorPage() {
         if (result.reason === "zip") {
           setUploadError("Failed to extract images from zip");
           toast.error("Failed to extract images from zip");
+        } else if (result.reason === "too-many") {
+          setUploadError(`Too many files selected. Upload ${MAX_UPLOAD_FILES} images or fewer at a time.`);
+          toast.error("Too many files selected.");
         } else {
           const maxMB = maxUploadMegabytes();
           setUploadError(`Some files exceed ${maxMB}MB limit`);

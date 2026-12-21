@@ -1,4 +1,3 @@
-import path from "path";
 import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 
@@ -8,7 +7,12 @@ import { createImage, updateImage, deleteImage } from "@/services/images";
 import { addAlbumImage } from "@/services/albumImages";
 import { putObject, deleteObjects } from "@/lib/s3";
 import { processImage } from "@/lib/image-processing";
-import { ALLOWED_IMAGE_TYPES, MAX_UPLOAD_BYTES } from "@/lib/upload-limits";
+import {
+  extensionForSharpFormat,
+  isAllowedDeclaredImageType,
+  sniffImageMime
+} from "@/lib/image-bytes";
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_FILES } from "@/lib/upload-limits";
 import { maybeGenerateAltText } from "./maybe-generate-alt";
 import { revalidatePublicContent } from "@/lib/revalidate-public";
 
@@ -67,6 +71,9 @@ export async function POST(request: Request) {
     if (files.length === 0) {
       return errorResponse("at least one file is required", 400);
     }
+    if (files.length > MAX_UPLOAD_FILES) {
+      return errorResponse(`at most ${MAX_UPLOAD_FILES} files are allowed`, 400);
+    }
 
     const createdImages: Awaited<ReturnType<typeof createImage>>[] = [];
 
@@ -76,14 +83,30 @@ export async function POST(request: Request) {
         await rollback(uploadedKeys, createdImageIds);
         return errorResponse(`file ${file.name} exceeds max size`, 400);
       }
-      const contentType = file.type || "image/jpeg";
-      if (!ALLOWED_IMAGE_TYPES.test(contentType)) {
+      if (!isAllowedDeclaredImageType(file.type)) {
         await rollback(uploadedKeys, createdImageIds);
         return errorResponse(`file ${file.name}: unsupported type`, 400);
       }
 
       const buffer = Buffer.from(await file.arrayBuffer());
-      const processed = await processImage(buffer);
+      if (!sniffImageMime(buffer)) {
+        await rollback(uploadedKeys, createdImageIds);
+        return errorResponse(`file ${file.name}: unsupported type`, 400);
+      }
+
+      let processed;
+      try {
+        processed = await processImage(buffer);
+      } catch {
+        await rollback(uploadedKeys, createdImageIds);
+        return errorResponse(`file ${file.name}: unsupported type`, 400);
+      }
+
+      const ext = extensionForSharpFormat(processed.format);
+      if (!ext) {
+        await rollback(uploadedKeys, createdImageIds);
+        return errorResponse(`file ${file.name}: unsupported type`, 400);
+      }
 
       // Prefer large JPEG for vision models (smaller than original, still clear)
       const altText = await maybeGenerateAltText(
@@ -94,7 +117,6 @@ export async function POST(request: Request) {
 
       // 1. Create image record first with placeholder keys to get the ID
       const placeholderUuid = randomUUID();
-      const ext = path.extname(file.name) || ".jpg";
       // Use a unique placeholder to satisfy unique constraint
       const placeholderKey = `pending/${placeholderUuid}/placeholder${ext}`;
 

@@ -1,4 +1,6 @@
 export const DEFAULT_MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+export const MAX_UPLOAD_FILES = 50;
+export const MAX_ZIP_IMAGE_COUNT = 50;
 
 export const ALLOWED_IMAGE_TYPES = /^image\/(jpeg|jpg|png|gif|webp|bmp)$/i;
 
@@ -18,3 +20,9 @@ export const MAX_UPLOAD_BYTES =
   parsePositiveBytes(process.env.MAX_UPLOAD_BYTES) ??
   parsePositiveBytes(process.env.NEXT_PUBLIC_MAX_UPLOAD_BYTES) ??
   DEFAULT_MAX_UPLOAD_BYTES;
+
+/** Compressed zip size allowed in the admin picker. */
+export const MAX_ZIP_BYTES = MAX_UPLOAD_BYTES * 4;
+
+/** Total decompressed image bytes allowed from one zip. */
+export const MAX_ZIP_UNCOMPRESSED_BYTES = MAX_UPLOAD_BYTES * 8;

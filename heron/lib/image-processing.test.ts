@@ -16,9 +16,14 @@ describe("lib/image-processing", () => {
       .toBuffer();
   }
 
+  it("rejects buffers that are not a supported image", async () => {
+    await expect(processImage(Buffer.from("not-an-image"))).rejects.toThrow();
+  });
+
   it("returns thumb, large, and original with correct shape", async () => {
     const input = await createSmallJpeg(100, 80);
     const result = await processImage(input);
+    expect(result.format).toBe("jpeg");
 
     expect(result.thumb).toBeDefined();
     expect(result.thumb.buffer).toBeInstanceOf(Buffer);

@@ -1,4 +1,5 @@
 import sharp from "sharp";
+import { mimeForSharpFormat } from "@/lib/image-bytes";
 
 // The deploy target is a memory-constrained instance.
 // libvips defaults to caching decoded pixel buffers across operations and
@@ -15,6 +16,12 @@ const LARGE_MAX_MP = 25;
 const LARGE_QUALITY = 85;
 const LQIP_MAX_EDGE = 24;
 const LQIP_QUALITY = 40;
+const MAX_INPUT_PIXELS = 50_000_000;
+
+const SHARP_INPUT_OPTIONS = {
+  failOn: "truncated" as const,
+  limitInputPixels: MAX_INPUT_PIXELS
+};
 
 function getLargeMaxDimension(): number {
   const mp = Number(process.env.LARGE_IMAGE_MAX_MP) || LARGE_MAX_MP;
@@ -22,6 +29,7 @@ function getLargeMaxDimension(): number {
 }
 
 export type ProcessedImage = {
+  format: string;
   thumb: { buffer: Buffer; width: number; height: number };
   large: { buffer: Buffer; width: number; height: number };
   original: { buffer: Buffer; width: number; height: number; contentType: string };
@@ -29,12 +37,16 @@ export type ProcessedImage = {
   lqip: string;
 };
 
+function openImage(input: Buffer) {
+  return sharp(input, SHARP_INPUT_OPTIONS);
+}
+
 /**
  * Build a tiny inlinable placeholder. Kept as a data URI rather than a blurhash
  * so the client needs no decoder - it goes straight into a background-image.
  */
 export async function generateLqip(input: Buffer): Promise<string> {
-  const buffer = await sharp(input)
+  const buffer = await openImage(input)
     .resize(LQIP_MAX_EDGE, LQIP_MAX_EDGE, { fit: "inside", withoutEnlargement: true })
     .webp({ quality: LQIP_QUALITY, smartSubsample: true })
     .toBuffer();
@@ -46,19 +58,23 @@ export async function generateLqip(input: Buffer): Promise<string> {
  * Thumb and large are JPEG; original keeps original format.
  */
 export async function processImage(input: Buffer): Promise<ProcessedImage> {
-  const meta = await sharp(input).metadata();
+  const meta = await openImage(input).metadata();
   const width = meta.width ?? 0;
   const height = meta.height ?? 0;
-  const format = (meta.format as string) || "jpeg";
+  const format = meta.format as string | undefined;
+  const originalContentType = mimeForSharpFormat(format);
+  if (!format || !originalContentType) {
+    throw new Error("unsupported image format");
+  }
 
-  const thumb = await sharp(input)
+  const thumb = await openImage(input)
     .resize(THUMB_MAX_EDGE, THUMB_MAX_EDGE, { fit: "inside", withoutEnlargement: true })
     .jpeg({ quality: THUMB_QUALITY })
     .toBuffer();
   const thumbMeta = await sharp(thumb).metadata();
 
   const largeMax = getLargeMaxDimension();
-  const largePipeline = sharp(input);
+  const largePipeline = openImage(input);
   const needsResize =
     width > largeMax || height > largeMax || (width * height > LARGE_MAX_MP * 1_000_000);
   const largeBuffer = needsResize
@@ -69,18 +85,10 @@ export async function processImage(input: Buffer): Promise<ProcessedImage> {
     : await largePipeline.jpeg({ quality: LARGE_QUALITY }).toBuffer();
   const largeMeta = await sharp(largeBuffer).metadata();
 
-  const mimeByFormat: Record<string, string> = {
-    jpeg: "image/jpeg",
-    jpg: "image/jpeg",
-    png: "image/png",
-    webp: "image/webp",
-    gif: "image/gif"
-  };
-  const originalContentType = mimeByFormat[format] ?? "image/jpeg";
-
   const lqip = await generateLqip(input);
 
   return {
+    format,
     lqip,
     thumb: {
       buffer: thumb,
@@ -105,5 +113,5 @@ export async function processImage(input: Buffer): Promise<ProcessedImage> {
 
 /** Rotate image buffer by 90, 180, or 270 degrees. Returns new buffer. */
 export async function rotateImage(input: Buffer, degrees: 90 | 180 | 270): Promise<Buffer> {
-  return sharp(input).rotate(degrees).toBuffer();
+  return openImage(input).rotate(degrees).toBuffer();
 }

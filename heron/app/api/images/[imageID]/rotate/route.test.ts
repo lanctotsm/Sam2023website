@@ -35,6 +35,7 @@ vi.mock("@/lib/image-processing", () => ({
   processImage: vi.fn().mockResolvedValue({
     thumb: { buffer: Buffer.from("thumb") },
     large: { buffer: Buffer.from("large"), width: 100, height: 100 },
+    format: "jpeg",
     original: { buffer: Buffer.from("orig"), contentType: "image/jpeg" }
   }),
   rotateImage: vi.fn().mockResolvedValue(Buffer.from("rotated"))
