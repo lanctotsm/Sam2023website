@@ -4,3 +4,8 @@ updates:
     directory: /heron
     schedule:
       interval: weekly
+    ignore:
+      # Runtime, CI, and the Lightsail image stay on Node 24. Keep the
+      # matching DefinitelyTyped major instead of jumping to Node 26 types.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
