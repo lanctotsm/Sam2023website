@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+    CONTACT_FORM_CLOSED_MESSAGE,
     CONTACT_FORM_DISABLE_MS,
     CONTACT_HOUR_MS,
     contactFormDisabledUntilIso,
@@ -9,6 +10,10 @@ import {
 
 describe("contact form guard", () => {
     const now = new Date("2026-12-21T15:00:00.000Z");
+
+    it("shows a generic out of order message", () => {
+        expect(CONTACT_FORM_CLOSED_MESSAGE).toBe("The contact form is out of order.");
+    });
 
     it("looks back one hour and disables for a full day", () => {
         expect(contactHourAgoIso(now)).toBe("2026-12-21T14:00:00.000Z");

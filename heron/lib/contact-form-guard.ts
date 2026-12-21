@@ -2,8 +2,7 @@ export const CONTACT_HOURLY_LIMIT = 10;
 export const CONTACT_HOUR_MS = 60 * 60 * 1000;
 export const CONTACT_FORM_DISABLE_MS = 24 * 60 * 60 * 1000;
 export const CONTACT_FORM_DISABLED_UNTIL_SETTING = "contactFormDisabledUntil";
-export const CONTACT_FORM_CLOSED_MESSAGE =
-    "The contact form is closed for today. Please try again tomorrow.";
+export const CONTACT_FORM_CLOSED_MESSAGE = "The contact form is out of order.";
 
 export function contactHourAgoIso(now: Date): string {
     return new Date(now.getTime() - CONTACT_HOUR_MS).toISOString();
