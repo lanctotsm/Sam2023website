@@ -3,7 +3,7 @@ import { POST } from "./route";
 import { resetRateLimits } from "@/lib/rate-limit";
 
 vi.mock("@/services/traffic", () => ({
-  recordTrafficHit: vi.fn()
+  recordTrafficHit: vi.fn(() => ({ visitorId: "2f1c0a6e-4b7d-4c91-9a2e-7d5f1b8c3a10" }))
 }));
 
 const { recordTrafficHit } = await import("@/services/traffic");
@@ -15,6 +15,7 @@ function post(body: unknown, headers: Record<string, string> = {}) {
       "Content-Type": "application/json",
       "user-agent": "Mozilla/5.0",
       "x-forwarded-for": "203.0.113.10",
+      host: "localhost:3000",
       ...headers
     },
     body: JSON.stringify(body)
@@ -25,17 +26,26 @@ describe("POST /api/traffic", () => {
   beforeEach(() => {
     resetRateLimits();
     vi.mocked(recordTrafficHit).mockReset();
+    vi.mocked(recordTrafficHit).mockReturnValue({ visitorId: "2f1c0a6e-4b7d-4c91-9a2e-7d5f1b8c3a10" });
   });
 
-  it("records a public path", async () => {
-    const res = await POST(post({ path: "/posts/hello?x=1" }));
+  it("records a public path and sets a visitor cookie", async () => {
+    const res = await POST(
+      post(
+        { path: "/posts/hello?x=1", referrer: "https://www.google.com/search?q=sam" },
+        { cookie: "heron_vid=2f1c0a6e-4b7d-4c91-9a2e-7d5f1b8c3a10" }
+      )
+    );
     expect(res.status).toBe(204);
     expect(recordTrafficHit).toHaveBeenCalledWith({
-      path: "/posts/hello",
+      path: "/posts/hello?x=1",
       address: "203.0.113.10",
       userAgent: "Mozilla/5.0",
-      country: "XX"
+      country: "XX",
+      visitorId: "2f1c0a6e-4b7d-4c91-9a2e-7d5f1b8c3a10",
+      referrerHost: "www.google.com"
     });
+    expect(res.headers.get("set-cookie")).toContain("heron_vid=2f1c0a6e-4b7d-4c91-9a2e-7d5f1b8c3a10");
   });
 
   it("ignores admin paths and crawlers", async () => {
@@ -56,11 +66,11 @@ describe("POST /api/traffic", () => {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "content-length": "800",
+          "content-length": "1200",
           "user-agent": "Mozilla/5.0",
           "x-forwarded-for": "203.0.113.12"
         },
-        body: JSON.stringify({ path: `/${"a".repeat(800)}` })
+        body: JSON.stringify({ path: `/${"a".repeat(1200)}` })
       })
     );
     expect(res.status).toBe(413);

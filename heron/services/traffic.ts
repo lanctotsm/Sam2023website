@@ -1,10 +1,17 @@
 import { getDb, getRawDb } from "@/lib/db";
 import {
   TRAFFIC_OTHER_PATH,
+  TRAFFIC_PAGES_PER_VISIT,
   TRAFFIC_PATH_LIMIT_PER_DAY,
   TRAFFIC_RETENTION_DAYS,
+  TRAFFIC_VISIT_GAP_MS,
+  TRAFFIC_VISIT_LIST_LIMIT,
+  createTrafficVisitorId,
   hashTrafficVisitor,
+  isTrafficVisitorId,
   normalizeTrafficPath,
+  normalizeVisitPath,
+  trafficDevice,
   utcDay,
   utcDayOffset
 } from "@/lib/traffic";
@@ -43,6 +50,30 @@ export type TrafficQuery = {
   day?: string;
   country?: string;
   path?: string;
+  visitorId?: string;
+};
+
+export type TrafficVisitRow = {
+  id: number;
+  visitorId: string;
+  country: string;
+  startedAt: string;
+  lastSeenAt: string;
+  landingPath: string;
+  referrerHost: string | null;
+  device: string;
+  pageCount: number;
+};
+
+export type TrafficPageViewRow = {
+  id: number;
+  viewedAt: string;
+  path: string;
+  country: string;
+};
+
+export type TrafficVisitDetail = TrafficVisitRow & {
+  pages: TrafficPageViewRow[];
 };
 
 export type TrafficReport = {
@@ -144,11 +175,14 @@ export function cleanupTraffic(now = new Date()): void {
   const keepFrom = utcDayOffset(TRAFFIC_RETENTION_DAYS - 1, now);
   const today = utcDay(now);
 
+  const keepFromIso = `${keepFrom}T00:00:00.000Z`;
   const wipe = db.transaction(() => {
     db.prepare("DELETE FROM traffic_daily WHERE day < ?").run(keepFrom);
     db.prepare("DELETE FROM traffic_paths_daily WHERE day < ?").run(keepFrom);
     db.prepare("DELETE FROM traffic_countries_daily WHERE day < ?").run(keepFrom);
     db.prepare("DELETE FROM traffic_country_paths_daily WHERE day < ?").run(keepFrom);
+    db.prepare("DELETE FROM traffic_page_views WHERE viewed_at < ?").run(keepFromIso);
+    db.prepare("DELETE FROM traffic_visits WHERE last_seen_at < ?").run(keepFromIso);
     // Unique counts already live in the daily tables. Hashes are only needed today.
     db.prepare("DELETE FROM traffic_visitors WHERE day < ?").run(today);
   });
@@ -163,17 +197,87 @@ function cleanupIfDue(now = new Date()): void {
   cleanupTraffic(now);
 }
 
+function recordVisitPage(
+  db: ReturnType<typeof sqlite>,
+  input: {
+    visitorId: string;
+    country: string;
+    path: string;
+    referrerHost: string | null;
+    device: "mobile" | "desktop";
+    seenAt: string;
+    seenMs: number;
+  }
+): void {
+  const latest = db
+    .prepare(
+      `SELECT id, last_seen_at AS lastSeenAt, page_count AS pageCount
+       FROM traffic_visits
+       WHERE visitor_id = ?
+       ORDER BY last_seen_at DESC
+       LIMIT 1`
+    )
+    .get(input.visitorId) as { id: number; lastSeenAt: string; pageCount: number } | undefined;
+
+  const lastSeenMs = latest ? Date.parse(latest.lastSeenAt) : Number.NaN;
+  const continueVisit =
+    latest != null && Number.isFinite(lastSeenMs) && input.seenMs - lastSeenMs <= TRAFFIC_VISIT_GAP_MS;
+
+  if (continueVisit && latest) {
+    db.prepare("UPDATE traffic_visits SET last_seen_at = ?, page_count = page_count + 1 WHERE id = ?").run(
+      input.seenAt,
+      latest.id
+    );
+    if (latest.pageCount < TRAFFIC_PAGES_PER_VISIT) {
+      db.prepare(
+        "INSERT INTO traffic_page_views (visit_id, viewed_at, path, country) VALUES (?, ?, ?, ?)"
+      ).run(latest.id, input.seenAt, input.path, input.country);
+    }
+    return;
+  }
+
+  const inserted = db
+    .prepare(
+      `INSERT INTO traffic_visits (
+         visitor_id, country, started_at, last_seen_at, landing_path, referrer_host, device, page_count
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, 1)`
+    )
+    .run(
+      input.visitorId,
+      input.country,
+      input.seenAt,
+      input.seenAt,
+      input.path,
+      input.referrerHost,
+      input.device
+    );
+
+  db.prepare(
+    "INSERT INTO traffic_page_views (visit_id, viewed_at, path, country) VALUES (?, ?, ?, ?)"
+  ).run(Number(inserted.lastInsertRowid), input.seenAt, input.path, input.country);
+}
+
 export function recordTrafficHit(input: {
   path: string;
   address: string;
   userAgent: string | null;
   country?: string;
+  visitorId?: string | null;
+  referrerHost?: string | null;
   now?: Date;
-}): void {
+}): { visitorId: string } {
   const now = input.now ?? new Date();
   const day = utcDay(now);
+  const seenAt = now.toISOString();
   const visitorHash = hashTrafficVisitor(day, input.address, input.userAgent);
+  const visitorId = isTrafficVisitorId(input.visitorId) ? input.visitorId : createTrafficVisitorId();
   const country = normalizeTrafficCountry(input.country ?? lookupTrafficCountry(input.address));
+  const aggregatePath = normalizeTrafficPath(input.path);
+  const visitPath = normalizeVisitPath(input.path);
+  if (!aggregatePath || !visitPath) {
+    return { visitorId };
+  }
+
   const db = sqlite();
 
   const write = db.transaction(() => {
@@ -181,7 +285,7 @@ export function recordTrafficHit(input: {
       .prepare("INSERT OR IGNORE INTO traffic_visitors (day, visitor_hash) VALUES (?, ?)")
       .run(day, visitorHash);
     const newVisitor = inserted.changes > 0 ? 1 : 0;
-    const path = pathForDay(day, input.path);
+    const path = pathForDay(day, aggregatePath);
     const storedCountry = countryForDay(day, country);
     const countryPath = countryPathForDay(day, storedCountry, path);
 
@@ -208,10 +312,21 @@ export function recordTrafficHit(input: {
       `INSERT INTO traffic_country_paths_daily (day, country, path, views) VALUES (?, ?, ?, 1)
        ON CONFLICT(day, country, path) DO UPDATE SET views = views + 1`
     ).run(day, storedCountry, countryPath);
+
+    recordVisitPage(db, {
+      visitorId,
+      country,
+      path: visitPath,
+      referrerHost: input.referrerHost ?? null,
+      device: trafficDevice(input.userAgent),
+      seenAt,
+      seenMs: now.getTime()
+    });
   });
 
   write();
   cleanupIfDue(now);
+  return { visitorId };
 }
 
 function parseRange(value: number | undefined): TrafficRange {
@@ -389,6 +504,76 @@ export function getTrafficReport(query: TrafficQuery = {}, now = new Date()): Tr
     retentionDays: TRAFFIC_RETENTION_DAYS,
     countryDataMissing: totalViews.views > 0 && countryViews.views === 0
   };
+}
+
+function visitWindow(query: { range?: TrafficRange; day?: string }, now: Date): { since: string; until: string } {
+  const range = parseRange(query.range);
+  const day = query.day && /^\d{4}-\d{2}-\d{2}$/.test(query.day) ? query.day : null;
+  if (day) {
+    return { since: `${day}T00:00:00.000Z`, until: `${day}T23:59:59.999Z` };
+  }
+  return {
+    since: `${utcDayOffset(range - 1, now)}T00:00:00.000Z`,
+    until: `${utcDay(now)}T23:59:59.999Z`
+  };
+}
+
+const VISIT_SELECT = `id, visitor_id AS visitorId, country, started_at AS startedAt,
+  last_seen_at AS lastSeenAt, landing_path AS landingPath, referrer_host AS referrerHost,
+  device, page_count AS pageCount`;
+
+export function listTrafficVisits(query: TrafficQuery = {}, now = new Date()): TrafficVisitRow[] {
+  cleanupTraffic(now);
+  const { since, until } = visitWindow(query, now);
+  const country = query.country ? normalizeTrafficCountry(query.country) : null;
+  const path = query.path ? normalizeVisitPath(query.path) ?? normalizeTrafficPath(query.path) : null;
+  const visitorId = isTrafficVisitorId(query.visitorId) ? query.visitorId : null;
+  const db = sqlite();
+
+  return db
+    .prepare(
+      `SELECT ${VISIT_SELECT}
+       FROM traffic_visits
+       WHERE started_at >= ? AND started_at <= ?
+         AND (? IS NULL OR country = ?)
+         AND (? IS NULL OR visitor_id = ?)
+         AND (
+           ? IS NULL OR EXISTS (
+             SELECT 1 FROM traffic_page_views
+             WHERE traffic_page_views.visit_id = traffic_visits.id
+               AND traffic_page_views.path = ?
+           )
+         )
+       ORDER BY last_seen_at DESC, id DESC
+       LIMIT ?`
+    )
+    .all(since, until, country, country, visitorId, visitorId, path, path, TRAFFIC_VISIT_LIST_LIMIT) as TrafficVisitRow[];
+}
+
+export function getTrafficVisit(id: number): TrafficVisitDetail | null {
+  if (!Number.isInteger(id) || id <= 0) {
+    return null;
+  }
+
+  cleanupTraffic();
+  const db = sqlite();
+  const visit = db
+    .prepare(`SELECT ${VISIT_SELECT} FROM traffic_visits WHERE id = ?`)
+    .get(id) as TrafficVisitRow | undefined;
+  if (!visit) {
+    return null;
+  }
+
+  const pages = db
+    .prepare(
+      `SELECT id, viewed_at AS viewedAt, path, country
+       FROM traffic_page_views
+       WHERE visit_id = ?
+       ORDER BY id ASC`
+    )
+    .all(id) as TrafficPageViewRow[];
+
+  return { ...visit, pages };
 }
 
 /** Test helper so cleanup throttling does not leak across cases. */

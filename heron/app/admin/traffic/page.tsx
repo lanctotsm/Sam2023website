@@ -1,9 +1,17 @@
 import Link from "next/link";
-import { TrafficCountryBars, TrafficDayChart } from "@/components/admin/TrafficCharts";
+import TrafficDashboard, { TrafficLocalTime } from "@/components/admin/TrafficDashboard";
 import { getAuthUser } from "@/lib/api-utils";
 import { adminCardClass, adminNavLinkClass } from "@/lib/admin-ui";
+import { isTrafficVisitorId } from "@/lib/traffic";
 import { trafficCountryFlag, trafficCountryName } from "@/lib/traffic-geo";
-import { getTrafficReport, type TrafficRange } from "@/services/traffic";
+import { trafficHref, trafficVisitorLabel } from "@/lib/traffic-links";
+import {
+  getTrafficReport,
+  getTrafficVisit,
+  listTrafficVisits,
+  type TrafficRange,
+  type TrafficVisitRow
+} from "@/services/traffic";
 
 // @next-codemod-ignore Cache Components adoption: this segment temporarily allows blocking.
 // Remove this opt-out after verifying the segment passes validation without it.
@@ -15,6 +23,8 @@ type TrafficSearch = {
   day?: string;
   country?: string;
   path?: string;
+  visit?: string;
+  visitor?: string;
 };
 
 function parseRange(value: string | undefined): TrafficRange {
@@ -24,27 +34,12 @@ function parseRange(value: string | undefined): TrafficRange {
   return 30;
 }
 
-function trafficHref(query: {
-  range?: TrafficRange;
-  day?: string | null;
-  country?: string | null;
-  path?: string | null;
-}): string {
-  const params = new URLSearchParams();
-  if (query.range && query.range !== 30) {
-    params.set("range", String(query.range));
+function parseVisitId(value: string | undefined): number | null {
+  if (!value || !/^\d+$/.test(value)) {
+    return null;
   }
-  if (query.day) {
-    params.set("day", query.day);
-  }
-  if (query.country) {
-    params.set("country", query.country);
-  }
-  if (query.path) {
-    params.set("path", query.path);
-  }
-  const encoded = params.toString();
-  return encoded ? `/admin/traffic?${encoded}` : "/admin/traffic";
+  const id = Number(value);
+  return Number.isInteger(id) && id > 0 ? id : null;
 }
 
 function visitorLabel(count: number): string {
@@ -63,6 +58,105 @@ function StatCard({ label, views, visitors }: { label: string; views: number; vi
   );
 }
 
+function countryText(code: string): string {
+  return `${trafficCountryFlag(code)} ${trafficCountryName(code)}`.trim();
+}
+
+function VisitTable({
+  visits,
+  range,
+  day,
+  country,
+  path
+}: {
+  visits: TrafficVisitRow[];
+  range: TrafficRange;
+  day: string | null;
+  country: string | null;
+  path: string | null;
+}) {
+  if (visits.length === 0) {
+    return <p className="mt-2 text-olive dark:text-dark-muted">No individual visits stored for this filter yet.</p>;
+  }
+
+  return (
+    <>
+      <div className="mt-3 grid gap-3 sm:hidden">
+        {visits.map((visit) => (
+          <div
+            key={visit.id}
+            className="rounded-lg border border-desert-tan-dark/70 p-3 dark:border-dark-muted/70"
+          >
+            <Link
+              href={`${trafficHref({ range, day, country, path, visit: visit.id })}#visit`}
+              className="font-medium text-copper hover:text-chestnut dark:text-caramel-light"
+            >
+              <TrafficLocalTime iso={visit.startedAt} />
+            </Link>
+            <p className="mt-1 text-sm text-chestnut-dark dark:text-dark-text">
+              <Link
+                href={trafficHref({ range, visitor: visit.visitorId })}
+                className="font-medium text-copper hover:text-chestnut dark:text-caramel-light"
+              >
+                {trafficVisitorLabel(visit.visitorId)}
+              </Link>
+              {" · "}
+              {countryText(visit.country)}
+            </p>
+            <p className="mt-1 font-mono text-xs text-olive dark:text-dark-muted">
+              {visit.landingPath}
+              {" · "}
+              {visit.pageCount === 1 ? "1 page" : `${visit.pageCount} pages`}
+              {" · "}
+              {visit.device}
+            </p>
+          </div>
+        ))}
+      </div>
+      <div className="mt-3 hidden max-w-full min-w-0 overflow-x-auto sm:block">
+        <table className="w-full border-collapse text-left text-sm">
+          <thead>
+            <tr className="border-b border-desert-tan-dark text-olive-dark dark:border-dark-muted dark:text-dark-muted">
+              <th className="py-2 pr-4 font-medium">Started</th>
+              <th className="py-2 pr-4 font-medium">Visitor</th>
+              <th className="py-2 pr-4 font-medium">Country</th>
+              <th className="py-2 pr-4 font-medium">Landing page</th>
+              <th className="py-2 pr-4 font-medium">Pages</th>
+              <th className="py-2 font-medium">Device</th>
+            </tr>
+          </thead>
+          <tbody>
+            {visits.map((visit) => (
+              <tr key={visit.id} className="border-b border-desert-tan-dark/60 dark:border-dark-muted/60">
+                <td className="py-2 pr-4">
+                  <Link
+                    href={`${trafficHref({ range, day, country, path, visit: visit.id })}#visit`}
+                    className="font-medium text-copper hover:text-chestnut dark:text-caramel-light"
+                  >
+                    <TrafficLocalTime iso={visit.startedAt} />
+                  </Link>
+                </td>
+                <td className="py-2 pr-4">
+                  <Link
+                    href={trafficHref({ range, visitor: visit.visitorId })}
+                    className="font-medium text-copper hover:text-chestnut dark:text-caramel-light"
+                  >
+                    {trafficVisitorLabel(visit.visitorId)}
+                  </Link>
+                </td>
+                <td className="py-2 pr-4">{countryText(visit.country)}</td>
+                <td className="py-2 pr-4 font-mono text-xs sm:text-sm">{visit.landingPath}</td>
+                <td className="py-2 pr-4">{visit.pageCount}</td>
+                <td className="py-2 capitalize">{visit.device}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
 export default async function AdminTrafficPage({
   searchParams
 }: {
@@ -73,33 +167,46 @@ export default async function AdminTrafficPage({
 
   const params = await searchParams;
   const range = parseRange(params.range);
+  const visitorId = isTrafficVisitorId(params.visitor) ? params.visitor : null;
+  const visitId = parseVisitId(params.visit);
   const report = getTrafficReport({
     range,
     day: params.day,
     country: params.country,
     path: params.path
   });
+  const visits = listTrafficVisits({
+    range: report.range,
+    day: report.day ?? undefined,
+    country: report.country ?? undefined,
+    path: report.path ?? undefined,
+    visitorId: visitorId ?? undefined
+  });
+  const visit = visitId ? getTrafficVisit(visitId) : null;
 
-  const countryLabel = report.country
-    ? `${trafficCountryFlag(report.country)} ${trafficCountryName(report.country)}`.trim()
-    : null;
-  const filtered = Boolean(report.day || report.country || report.path);
+  const countryLabel = report.country ? countryText(report.country) : null;
+  const filtered = Boolean(report.day || report.country || report.path || visitorId || visitId);
 
   return (
-    <div className="grid gap-4">
-      <section className={adminCardClass}>
+    <div className="grid min-w-0 gap-4">
+      <section className={`${adminCardClass} min-w-0`}>
         <h2 className="m-0 text-chestnut dark:text-dark-text">Traffic</h2>
         <p className="mt-2 text-chestnut-dark dark:text-dark-muted">
-          First-party page views for the public site. Visitors are counted once per UTC day.
-          Country comes from the request address, then the address is discarded.
-          Addresses, full browser strings, query values, and referrers are not stored.
-          Daily totals older than {report.retentionDays} days are deleted automatically.
+          First-party page views for the public site. Daily visitor counts use a hash that lasts one UTC day.
+          Individual visits use an anonymous first-party cookie and keep the page sequence, country, device class,
+          and external referrer host. Addresses and full browser strings are not stored.
+          Visit detail and daily totals older than {report.retentionDays} days are deleted automatically.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           {([7, 30, 90] as TrafficRange[]).map((value) => (
             <Link
               key={value}
-              href={trafficHref({ range: value, country: report.country, path: report.path })}
+              href={trafficHref({
+                range: value,
+                country: report.country,
+                path: report.path,
+                visitor: visitorId
+              })}
               className={adminNavLinkClass}
             >
               {value} days
@@ -107,29 +214,48 @@ export default async function AdminTrafficPage({
           ))}
         </div>
         {filtered ? (
-          <p className="mt-3 text-sm text-chestnut-dark dark:text-dark-muted">
-            <Link href="/admin/traffic" className="font-medium text-copper hover:text-chestnut dark:text-caramel-light">
-              All traffic
+          <div className="mt-3 flex flex-wrap gap-2 text-sm">
+            <Link href="/admin/traffic" className={adminNavLinkClass}>
+              Clear filters
             </Link>
-            {report.day ? ` · ${report.day}` : ""}
-            {countryLabel ? (
-              <>
-                {" · "}
-                <Link
-                  href={trafficHref({ range: report.range, country: report.country })}
-                  className="font-medium text-copper hover:text-chestnut dark:text-caramel-light"
-                >
-                  {countryLabel}
-                </Link>
-              </>
+            {report.day ? (
+              <Link
+                href={trafficHref({ range: report.range, country: report.country, path: report.path, visitor: visitorId })}
+                className={adminNavLinkClass}
+              >
+                {report.day} ×
+              </Link>
             ) : null}
-            {report.path ? ` · ${report.path}` : ""}
-          </p>
+            {countryLabel ? (
+              <Link
+                href={trafficHref({ range: report.range, day: report.day, path: report.path, visitor: visitorId })}
+                className={adminNavLinkClass}
+              >
+                {countryLabel} ×
+              </Link>
+            ) : null}
+            {report.path ? (
+              <Link
+                href={trafficHref({ range: report.range, day: report.day, country: report.country, visitor: visitorId })}
+                className={adminNavLinkClass}
+              >
+                {report.path} ×
+              </Link>
+            ) : null}
+            {visitorId ? (
+              <Link
+                href={trafficHref({ range: report.range, day: report.day, country: report.country, path: report.path })}
+                className={adminNavLinkClass}
+              >
+                {trafficVisitorLabel(visitorId)} ×
+              </Link>
+            ) : null}
+          </div>
         ) : null}
       </section>
 
-      {filtered ? (
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-4">
+      {filtered && !visit && !visitorId ? (
+        <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-4">
           <StatCard
             label={report.day ? report.day : `Last ${report.range} days`}
             views={report.views}
@@ -137,7 +263,7 @@ export default async function AdminTrafficPage({
           />
         </div>
       ) : (
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-4">
+        <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-4">
           <StatCard label="Today" views={report.today.views} visitors={report.today.visitors} />
           <StatCard label="Last 7 days" views={report.last7.views} visitors={report.last7.visitors} />
           <StatCard label="Last 30 days" views={report.last30.views} visitors={report.last30.visitors} />
@@ -145,126 +271,80 @@ export default async function AdminTrafficPage({
         </div>
       )}
 
-      <section className={adminCardClass}>
-        <h3 className="mt-0 text-chestnut dark:text-dark-text">Views by day</h3>
-        {report.series.every((row) => row.views === 0) ? (
-          <p className="mt-2 text-olive dark:text-dark-muted">No visits recorded yet.</p>
-        ) : (
-          <div className="mt-3">
-            <TrafficDayChart days={report.series} />
-          </div>
-        )}
-      </section>
+      {report.countryDataMissing ? (
+        <p className="m-0 text-sm text-olive dark:text-dark-muted">
+          Country totals start with visits recorded after country tracking was added.
+        </p>
+      ) : null}
 
-      {report.country ? null : (
-        <section className={adminCardClass}>
-          <h3 className="mt-0 text-chestnut dark:text-dark-text">Countries</h3>
-          {report.countryDataMissing ? (
-            <p className="mt-2 text-olive dark:text-dark-muted">
-              Country totals start with visits recorded after country tracking was added.
-            </p>
-          ) : null}
-          {report.countries.length === 0 ? (
-            <p className="mt-2 text-olive dark:text-dark-muted">No country totals yet.</p>
-          ) : (
-            <TrafficCountryBars
-              countries={report.countries}
-              hrefFor={(country) =>
-                trafficHref({
-                  range: report.range,
-                  day: report.day,
-                  country,
-                  path: report.path
-                })
-              }
-            />
-          )}
+      <TrafficDashboard
+        range={report.range}
+        day={report.day}
+        country={report.country}
+        path={report.path}
+        series={report.series}
+        countries={report.countries}
+        paths={report.paths}
+        showVisitors={report.visitors != null}
+      />
+
+      {visitId && !visit ? (
+        <section className={`${adminCardClass} min-w-0`}>
+          <h3 className="mt-0 text-chestnut dark:text-dark-text">Visit</h3>
+          <p className="mt-2 text-olive dark:text-dark-muted">That visit is no longer stored.</p>
         </section>
-      )}
+      ) : null}
 
-      <section className={adminCardClass}>
-        <h3 className="mt-0 text-chestnut dark:text-dark-text">
-          {report.day ? report.day : `Last ${report.range} days`}
-        </h3>
-        {report.days.length === 0 ? (
-          <p className="mt-2 text-olive dark:text-dark-muted">No visits recorded yet.</p>
-        ) : (
-          <div className="mt-3 overflow-x-auto">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-desert-tan-dark text-olive-dark dark:border-dark-muted dark:text-dark-muted">
-                  <th className="py-2 pr-4 font-medium">Day</th>
-                  <th className="py-2 pr-4 font-medium">Views</th>
-                  {report.visitors == null ? null : <th className="py-2 font-medium">Visitors</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {report.days.map((row) => (
-                  <tr key={row.day} className="border-b border-desert-tan-dark/60 dark:border-dark-muted/60">
-                    <td className="py-2 pr-4">
-                      <Link
-                        href={trafficHref({
-                          range: report.range,
-                          day: row.day,
-                          country: report.country,
-                          path: report.path
-                        })}
-                        className="font-medium text-copper hover:text-chestnut dark:text-caramel-light"
-                      >
-                        {row.day}
-                      </Link>
-                    </td>
-                    <td className="py-2 pr-4">{row.views}</td>
-                    {report.visitors == null ? null : <td className="py-2">{row.visitors}</td>}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
-      <section className={adminCardClass}>
-        <h3 className="mt-0 text-chestnut dark:text-dark-text">Top pages</h3>
-        {report.path ? (
-          <p className="mt-2 text-olive dark:text-dark-muted">
-            Showing {report.path}
-            {countryLabel ? ` for ${countryLabel}` : ""}.
+      {visit ? (
+        <section id="visit" className={`${adminCardClass} min-w-0 scroll-mt-24`}>
+          <h3 className="mt-0 text-chestnut dark:text-dark-text">Visit {visit.id}</h3>
+          <p className="mt-2 break-words text-sm text-chestnut-dark dark:text-dark-muted">
+            <Link
+              href={trafficHref({ range: report.range, visitor: visit.visitorId })}
+              className="font-medium text-copper hover:text-chestnut dark:text-caramel-light"
+            >
+              {trafficVisitorLabel(visit.visitorId)}
+            </Link>
+            {" · "}
+            {countryText(visit.country)}
+            {" · "}
+            {visit.device}
+            {visit.referrerHost ? ` · from ${visit.referrerHost}` : ""}
           </p>
-        ) : report.paths.length === 0 ? (
-          <p className="mt-2 text-olive dark:text-dark-muted">No page totals yet.</p>
-        ) : (
-          <div className="mt-3 overflow-x-auto">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-desert-tan-dark text-olive-dark dark:border-dark-muted dark:text-dark-muted">
-                  <th className="py-2 pr-4 font-medium">Path</th>
-                  <th className="py-2 font-medium">Views</th>
-                </tr>
-              </thead>
-              <tbody>
-                {report.paths.map((row) => (
-                  <tr key={row.path} className="border-b border-desert-tan-dark/60 dark:border-dark-muted/60">
-                    <td className="py-2 pr-4 font-mono text-xs sm:text-sm">
-                      <Link
-                        href={trafficHref({
-                          range: report.range,
-                          day: report.day,
-                          country: report.country,
-                          path: row.path
-                        })}
-                        className="font-medium text-copper hover:text-chestnut dark:text-caramel-light"
-                      >
-                        {row.path}
-                      </Link>
-                    </td>
-                    <td className="py-2">{row.views}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+          <p className="mt-1 break-words text-sm text-olive dark:text-dark-muted">
+            Started <TrafficLocalTime iso={visit.startedAt} />
+            {" · "}
+            last page <TrafficLocalTime iso={visit.lastSeenAt} />
+          </p>
+          <ol className="mt-3 grid gap-2 pl-5">
+            {visit.pages.map((page, index) => (
+              <li key={page.id} className="text-sm text-chestnut-dark dark:text-dark-text">
+                <span className="font-mono">{page.path}</span>
+                <span className="text-olive dark:text-dark-muted">
+                  {" · "}
+                  <TrafficLocalTime iso={page.viewedAt} />
+                  {index === 0 ? " · landing" : ""}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
+
+      <section className={`${adminCardClass} min-w-0`}>
+        <h3 className="mt-0 text-chestnut dark:text-dark-text">
+          {visitorId ? `${trafficVisitorLabel(visitorId)} visits` : "Recent visits"}
+        </h3>
+        <p className="mt-1 text-sm text-olive dark:text-dark-muted">
+          Open a visit to see the pages that person viewed, in order. The latest 40 matching visits are listed.
+        </p>
+        <VisitTable
+          visits={visits}
+          range={report.range}
+          day={report.day}
+          country={report.country}
+          path={report.path}
+        />
       </section>
 
       <p className="m-0 text-xs text-olive dark:text-dark-muted">

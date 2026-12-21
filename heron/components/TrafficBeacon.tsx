@@ -23,18 +23,17 @@ function sendHit(pathname: string) {
   lastSentPath = pathname;
   lastSentAt = now;
 
-  const body = JSON.stringify({ path: pathname });
-  if (typeof navigator.sendBeacon === "function") {
-    const blob = new Blob([body], { type: "application/json" });
-    if (navigator.sendBeacon("/api/traffic", blob)) {
-      return;
-    }
-  }
+  const body = JSON.stringify({
+    path: pathname,
+    referrer: document.referrer || null
+  });
 
+  // fetch keeps the anonymous visitor cookie; sendBeacon can drop Set-Cookie.
   void fetch("/api/traffic", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body,
+    credentials: "same-origin",
     keepalive: true
   }).catch(() => {
     // Traffic counts are optional; a failed beacon must not affect the page.

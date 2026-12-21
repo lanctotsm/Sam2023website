@@ -197,3 +197,41 @@ export const trafficCountryPathsDaily = sqliteTable(
     pk: primaryKey({ columns: [table.day, table.country, table.path] })
   })
 );
+
+export const trafficVisits = sqliteTable(
+  "traffic_visits",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    visitorId: text("visitor_id").notNull(),
+    country: text("country").notNull(),
+    startedAt: text("started_at").notNull(),
+    lastSeenAt: text("last_seen_at").notNull(),
+    landingPath: text("landing_path").notNull(),
+    referrerHost: text("referrer_host"),
+    device: text("device").notNull(),
+    pageCount: integer("page_count").notNull().default(1)
+  },
+  (table) => ({
+    visitorIdx: index("idx_traffic_visits_visitor").on(table.visitorId, table.lastSeenAt),
+    startedIdx: index("idx_traffic_visits_started").on(table.startedAt),
+    countryIdx: index("idx_traffic_visits_country").on(table.country, table.startedAt)
+  })
+);
+
+export const trafficPageViews = sqliteTable(
+  "traffic_page_views",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    visitId: integer("visit_id")
+      .notNull()
+      .references(() => trafficVisits.id, { onDelete: "cascade" }),
+    viewedAt: text("viewed_at").notNull(),
+    path: text("path").notNull(),
+    country: text("country").notNull()
+  },
+  (table) => ({
+    visitIdx: index("idx_traffic_page_views_visit").on(table.visitId, table.id),
+    viewedIdx: index("idx_traffic_page_views_viewed").on(table.viewedAt),
+    pathIdx: index("idx_traffic_page_views_path").on(table.path, table.viewedAt)
+  })
+);

@@ -1,8 +1,15 @@
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 
 export const TRAFFIC_RETENTION_DAYS = 90;
 export const TRAFFIC_PATH_LIMIT_PER_DAY = 40;
 export const TRAFFIC_OTHER_PATH = "/other";
+export const TRAFFIC_VISITOR_COOKIE = "heron_vid";
+export const TRAFFIC_VISIT_GAP_MS = 30 * 60 * 1000;
+export const TRAFFIC_PAGES_PER_VISIT = 100;
+export const TRAFFIC_VISIT_LIST_LIMIT = 40;
+
+const VISITOR_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const SAFE_VISIT_PATH = /^\/(?:[a-z0-9]+(?:[/_-][a-z0-9]+)*)?$/;
 
 const STATIC_PATHS = new Set(["/", "/resume", "/posts", "/albums"]);
 const DETAIL_PATH = /^\/(posts|albums)\/([a-z0-9]+(?:-[a-z0-9]+)*)$/;
@@ -27,11 +34,7 @@ export function isBotUserAgent(userAgent: string | null): boolean {
   return BOT_UA.test(userAgent);
 }
 
-/**
- * Keep a short public path. Admin, API, and upload hits are ignored.
- * Unknown public paths collapse to `/other` so the table cannot grow without bound.
- */
-export function normalizeTrafficPath(raw: unknown): string | null {
+function cleanPublicPath(raw: unknown): string | null {
   if (typeof raw !== "string") {
     return null;
   }
@@ -62,6 +65,19 @@ export function normalizeTrafficPath(raw: unknown): string | null {
     return null;
   }
 
+  return path;
+}
+
+/**
+ * Keep a short public path. Admin, API, and upload hits are ignored.
+ * Unknown public paths collapse to `/other` so the table cannot grow without bound.
+ */
+export function normalizeTrafficPath(raw: unknown): string | null {
+  const path = cleanPublicPath(raw);
+  if (!path) {
+    return null;
+  }
+
   if (path.length > 120) {
     return TRAFFIC_OTHER_PATH;
   }
@@ -76,6 +92,81 @@ export function normalizeTrafficPath(raw: unknown): string | null {
   }
 
   return TRAFFIC_OTHER_PATH;
+}
+
+/**
+ * Visit detail keeps a safe public path so an admin can see the pages in a visit.
+ * Unsafe or oversized values still collapse to `/other`.
+ */
+export function normalizeVisitPath(raw: unknown): string | null {
+  const path = cleanPublicPath(raw);
+  if (!path) {
+    return null;
+  }
+
+  if (path.length > 120 || !SAFE_VISIT_PATH.test(path)) {
+    return TRAFFIC_OTHER_PATH;
+  }
+
+  return path;
+}
+
+export function isTrafficVisitorId(value: string | null | undefined): value is string {
+  return Boolean(value && VISITOR_ID.test(value));
+}
+
+export function createTrafficVisitorId(): string {
+  return randomUUID();
+}
+
+export function readTrafficVisitorCookie(cookieHeader: string | null): string | null {
+  if (!cookieHeader) {
+    return null;
+  }
+
+  for (const part of cookieHeader.split(";")) {
+    const [name, ...rest] = part.trim().split("=");
+    if (name !== TRAFFIC_VISITOR_COOKIE) {
+      continue;
+    }
+    const value = rest.join("=").trim();
+    return isTrafficVisitorId(value) ? value : null;
+  }
+
+  return null;
+}
+
+/** Coarse device class only. The full user agent is discarded. */
+export function trafficDevice(userAgent: string | null): "mobile" | "desktop" {
+  if (userAgent && /mobile|android|iphone|ipad|ipod/i.test(userAgent)) {
+    return "mobile";
+  }
+  return "desktop";
+}
+
+/** Store an external referrer host. Same-site and invalid values are dropped. */
+export function normalizeReferrerHost(raw: unknown, siteHost: string | null): string | null {
+  if (typeof raw !== "string" || !raw.trim()) {
+    return null;
+  }
+
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      return null;
+    }
+    const host = url.hostname.toLowerCase().slice(0, 80);
+    if (!host) {
+      return null;
+    }
+    const current = (siteHost || "").split(":")[0]?.trim().toLowerCase();
+    if (current && host === current) {
+      return null;
+    }
+    return host;
+  } catch {
+    return null;
+  }
 }
 
 /** Daily visitor key. The raw address and user agent are never stored. */

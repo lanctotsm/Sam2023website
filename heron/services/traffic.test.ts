@@ -88,6 +88,27 @@ describe("recordTrafficHit", () => {
     sqlite.prepare("INSERT INTO traffic_countries_daily (day, country, views, visitors) VALUES (?, ?, 4, 2)").run("2026-09-01", "CN");
     sqlite.prepare("INSERT INTO traffic_country_paths_daily (day, country, path, views) VALUES (?, ?, ?, 4)").run("2026-09-01", "CN", "/");
     sqlite.prepare("INSERT INTO traffic_visitors (day, visitor_hash) VALUES (?, ?)").run("2026-12-20", "oldhash");
+    sqlite
+      .prepare(
+        `INSERT INTO traffic_visits (
+           visitor_id, country, started_at, last_seen_at, landing_path, referrer_host, device, page_count
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, 1)`
+      )
+      .run(
+        "2f1c0a6e-4b7d-4c91-9a2e-7d5f1b8c3a10",
+        "CN",
+        "2026-09-01T12:00:00.000Z",
+        "2026-09-01T12:00:00.000Z",
+        "/",
+        null,
+        "desktop"
+      );
+    const oldVisit = sqlite.prepare("SELECT id FROM traffic_visits WHERE started_at = ?").get("2026-09-01T12:00:00.000Z") as {
+      id: number;
+    };
+    sqlite
+      .prepare("INSERT INTO traffic_page_views (visit_id, viewed_at, path, country) VALUES (?, ?, ?, ?)")
+      .run(oldVisit.id, "2026-09-01T12:00:00.000Z", "/", "CN");
 
     traffic.cleanupTraffic(now);
 
@@ -96,6 +117,8 @@ describe("recordTrafficHit", () => {
     expect(sqlite.prepare("SELECT day FROM traffic_countries_daily WHERE day = ?").get("2026-09-01")).toBeUndefined();
     expect(sqlite.prepare("SELECT day FROM traffic_country_paths_daily WHERE day = ?").get("2026-09-01")).toBeUndefined();
     expect(sqlite.prepare("SELECT day FROM traffic_visitors WHERE day = ?").get("2026-12-20")).toBeUndefined();
+    expect(sqlite.prepare("SELECT id FROM traffic_visits WHERE id = ?").get(oldVisit.id)).toBeUndefined();
+    expect(sqlite.prepare("SELECT id FROM traffic_page_views WHERE visit_id = ?").get(oldVisit.id)).toBeUndefined();
     expect(sqlite.prepare("SELECT views FROM traffic_daily WHERE day = ?").get("2026-12-21")).toBeTruthy();
     sqlite.close();
   });
@@ -135,6 +158,58 @@ describe("recordTrafficHit", () => {
     expect(overview.countries.find((row) => row.country === "CN")?.views).toBe(2);
     expect(overview.countries.find((row) => row.country === "US")?.views).toBe(1);
     expect(JSON.stringify(sqlite.prepare("SELECT * FROM traffic_countries_daily").all())).not.toContain("114.114");
+    sqlite.close();
+  });
+
+  it("keeps a visit and the pages that visitor viewed", async () => {
+    const { traffic, sqlite } = await loadTraffic();
+    const visitorId = "2f1c0a6e-4b7d-4c91-9a2e-7d5f1b8c3a10";
+    const start = new Date("2026-12-21T12:00:00.000Z");
+
+    const first = traffic.recordTrafficHit({
+      path: "/",
+      address: "114.114.114.114",
+      userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)",
+      visitorId,
+      referrerHost: "www.google.com",
+      now: start
+    });
+    traffic.recordTrafficHit({
+      path: "/posts",
+      address: "114.114.114.114",
+      userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)",
+      visitorId,
+      now: new Date("2026-12-21T12:10:00.000Z")
+    });
+    traffic.recordTrafficHit({
+      path: "/resume",
+      address: "114.114.114.114",
+      userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)",
+      visitorId,
+      now: new Date("2026-12-21T13:00:00.000Z")
+    });
+
+    expect(first.visitorId).toBe(visitorId);
+    const visits = traffic.listTrafficVisits({ range: 7 }, start);
+    expect(visits).toHaveLength(2);
+    expect(visits[0]?.landingPath).toBe("/resume");
+    expect(visits[1]?.pageCount).toBe(2);
+    expect(visits[1]?.device).toBe("mobile");
+    expect(visits[1]?.referrerHost).toBe("www.google.com");
+    expect(visits[1]?.country).toBe("CN");
+
+    const detail = traffic.getTrafficVisit(visits[1]!.id);
+    expect(detail?.pages.map((page) => page.path)).toEqual(["/", "/posts"]);
+
+    const sameVisitor = traffic.listTrafficVisits({ range: 7, visitorId }, start);
+    expect(sameVisitor).toHaveLength(2);
+
+    const stored = JSON.stringify({
+      visits: sqlite.prepare("SELECT * FROM traffic_visits").all(),
+      pages: sqlite.prepare("SELECT * FROM traffic_page_views").all()
+    });
+    expect(stored).not.toContain("114.114");
+    expect(stored).not.toContain("iPhone");
     sqlite.close();
   });
 });

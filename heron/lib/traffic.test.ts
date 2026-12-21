@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   hashTrafficVisitor,
   isBotUserAgent,
+  isTrafficVisitorId,
+  normalizeReferrerHost,
   normalizeTrafficPath,
+  normalizeVisitPath,
+  readTrafficVisitorCookie,
+  trafficDevice,
   utcDay,
   utcDayOffset
 } from "./traffic";
@@ -52,5 +57,23 @@ describe("traffic helpers", () => {
     expect(hash).not.toContain("203.0.113.10");
     expect(hashTrafficVisitor("2026-12-21", "203.0.113.10", "Mozilla/5.0", "secret")).toBe(hash);
     expect(hashTrafficVisitor("2026-12-22", "203.0.113.10", "Mozilla/5.0", "secret")).not.toBe(hash);
+  });
+
+  it("keeps a safe path on a visit even when daily totals bucket it", () => {
+    expect(normalizeVisitPath("/secret")).toBe("/secret");
+    expect(normalizeVisitPath("/posts/hello-world?ref=nav")).toBe("/posts/hello-world");
+    expect(normalizeVisitPath("/posts/Not A Slug")).toBe("/other");
+    expect(normalizeVisitPath("/admin/traffic")).toBeNull();
+  });
+
+  it("reads a visitor cookie and classifies device and referrer", () => {
+    const id = "2f1c0a6e-4b7d-4c91-9a2e-7d5f1b8c3a10";
+    expect(isTrafficVisitorId(id)).toBe(true);
+    expect(readTrafficVisitorCookie(`theme=dark; heron_vid=${id}`)).toBe(id);
+    expect(readTrafficVisitorCookie("heron_vid=not-a-uuid")).toBeNull();
+    expect(trafficDevice("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)")).toBe("mobile");
+    expect(trafficDevice("Mozilla/5.0")).toBe("desktop");
+    expect(normalizeReferrerHost("https://www.google.com/search?q=sam", "samlanctot.com")).toBe("www.google.com");
+    expect(normalizeReferrerHost("https://samlanctot.com/posts", "samlanctot.com")).toBeNull();
   });
 });
