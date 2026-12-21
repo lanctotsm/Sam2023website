@@ -26,7 +26,7 @@ describe("Google Tag Manager CSP", () => {
   });
 
   it("allows the Tag Manager and GA4 hosts when the container is enabled", async () => {
-    delete process.env.NEXT_PUBLIC_GTM_ID;
+    process.env.NEXT_PUBLIC_GTM_ID = "GTM-TEST123";
     process.env.NODE_ENV = "production";
 
     const csp = await contentSecurityPolicy();
@@ -37,7 +37,7 @@ describe("Google Tag Manager CSP", () => {
   });
 
   it("leaves the original policy unchanged when Tag Manager is disabled", async () => {
-    process.env.NEXT_PUBLIC_GTM_ID = "";
+    delete process.env.NEXT_PUBLIC_GTM_ID;
     process.env.NODE_ENV = "production";
 
     const csp = await contentSecurityPolicy();

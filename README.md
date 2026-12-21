@@ -103,7 +103,7 @@ graph TD
    npm run dev
    ```
 
-Google Tag Manager loads container `GTM-W3F65BVG` by default. Override it with `NEXT_PUBLIC_GTM_ID` in `heron/.env.local`, or set that variable empty to disable Tag Manager. Rebuild after changing it because `NEXT_PUBLIC_*` values are inlined at build time.
+Google Tag Manager loads only when `NEXT_PUBLIC_GTM_ID` is set. Put the container ID in `heron/.env.local` for local use. Production reads the GitHub Actions secret `NEXT_PUBLIC_GTM_ID` at build time. Rebuild after changing it because `NEXT_PUBLIC_*` values are inlined at build time.
 
 ### Resume builder
 

@@ -5,14 +5,21 @@ test("has title", async ({ page }) => {
   await expect(page).toHaveTitle(/Samuel Lanctot/);
 });
 
-test("loads Google Tag Manager for the site container", async ({ page }) => {
+test("loads Google Tag Manager only when a container ID is configured", async ({ page }) => {
+  const gtmId = (process.env.NEXT_PUBLIC_GTM_ID || "").trim();
   const response = await page.goto("/");
   const csp = response?.headers()["content-security-policy"] ?? "";
+
+  if (!/^GTM-[A-Z0-9]+$/.test(gtmId)) {
+    expect(csp).not.toContain("googletagmanager.com");
+    await expect(page.locator('script[src*="googletagmanager.com/gtm.js"]')).toHaveCount(0);
+    return;
+  }
+
   expect(csp).toContain("https://www.googletagmanager.com");
   expect(csp).toContain("https://*.google-analytics.com");
-
   await expect(
-    page.locator('script[src="https://www.googletagmanager.com/gtm.js?id=GTM-W3F65BVG"]')
+    page.locator(`script[src="https://www.googletagmanager.com/gtm.js?id=${gtmId}"]`)
   ).toHaveCount(1);
 });
 

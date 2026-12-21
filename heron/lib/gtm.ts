@@ -1,17 +1,14 @@
-/** Public Google Tag Manager container from the site install snippet. */
-export const DEFAULT_GTM_ID = "GTM-W3F65BVG";
-
 const GTM_ID_PATTERN = /^GTM-[A-Z0-9]+$/;
 
 /**
- * Resolve the GTM container ID.
- * Unset env uses the site default. Empty or invalid values disable Tag Manager.
+ * Resolve the GTM container ID from NEXT_PUBLIC_GTM_ID.
+ * Unset, empty, or invalid values disable Tag Manager.
  */
 export function resolveGtmId(
   raw: string | undefined = process.env.NEXT_PUBLIC_GTM_ID
 ): string {
   if (raw === undefined) {
-    return DEFAULT_GTM_ID;
+    return "";
   }
 
   const trimmed = raw.trim();

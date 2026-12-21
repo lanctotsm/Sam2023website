@@ -27,17 +27,13 @@ function imageRemotePatterns() {
   return patterns;
 }
 
-// Keep in sync with lib/gtm.ts. Unset env uses the site container; empty disables it.
+// Keep in sync with lib/gtm.ts. Tag Manager stays off unless a valid ID is set.
 function isGoogleTagManagerEnabled() {
   const raw = process.env.NEXT_PUBLIC_GTM_ID;
   if (raw == null) {
-    return true;
-  }
-  const trimmed = String(raw).trim();
-  if (!trimmed) {
     return false;
   }
-  return /^GTM-[A-Z0-9]+$/.test(trimmed);
+  return /^GTM-[A-Z0-9]+$/.test(String(raw).trim());
 }
 
 function imageHostSources() {
