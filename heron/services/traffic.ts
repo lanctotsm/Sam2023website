@@ -658,7 +658,7 @@ export function getTrafficReport(query: TrafficQuery = {}, now = new Date()): Tr
       .all(day) as TrafficCountryRow[];
   }
 
-  if (!state && (!country || country === "US")) {
+  if (!state && country === "US") {
     states = loadStates(db, { day, path, since, until });
   }
 

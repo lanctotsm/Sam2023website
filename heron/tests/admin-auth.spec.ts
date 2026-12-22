@@ -92,7 +92,14 @@ test.describe("Admin authentication UI", () => {
         await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
         await expect(page.getByRole("heading", { name: "Views by day" })).toBeVisible();
         await expect(page.getByRole("heading", { name: "Countries" })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "U.S. states" })).toHaveCount(0);
+        await expect(page.getByRole("heading", { name: "Recent visits" })).toBeVisible();
+        await page.goto("/admin/traffic?country=US");
+        await expect(page.getByRole("link", { name: "By state" })).toBeVisible();
+        await expect(page.getByRole("link", { name: "By individual visitor" })).toBeVisible();
         await expect(page.getByRole("heading", { name: "U.S. states" })).toBeVisible();
+        await page.getByRole("link", { name: "By individual visitor" }).click();
+        await expect(page.getByRole("heading", { name: "U.S. states" })).toHaveCount(0);
         await expect(page.getByRole("heading", { name: "Recent visits" })).toBeVisible();
         await expect(page.getByText(/older than 90 days/)).toBeVisible();
         await expect(

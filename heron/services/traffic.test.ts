@@ -161,7 +161,8 @@ describe("recordTrafficHit", () => {
     const overview = traffic.getTrafficReport({ range: 7 }, now);
     expect(overview.countries.find((row) => row.country === "CN")?.views).toBe(2);
     expect(overview.countries.find((row) => row.country === "US")?.views).toBe(1);
-    expect(overview.states.find((row) => row.state === "CA")?.views).toBe(1);
+    expect(overview.states).toEqual([]);
+    expect(traffic.getTrafficReport({ country: "US", range: 7 }, now).states.find((row) => row.state === "CA")?.views).toBe(1);
     expect(JSON.stringify(sqlite.prepare("SELECT * FROM traffic_countries_daily").all())).not.toContain("114.114");
     sqlite.close();
   });
@@ -205,9 +206,11 @@ describe("recordTrafficHit", () => {
     expect(californiaHome.views).toBe(1);
 
     const overview = traffic.getTrafficReport({ range: 7 }, now);
-    expect(overview.states.find((row) => row.state === "CA")?.views).toBe(2);
-    expect(overview.states.find((row) => row.state === "VA")?.views).toBe(1);
-    expect(overview.states.find((row) => row.state === "CN")).toBeUndefined();
+    expect(overview.states).toEqual([]);
+    const unitedStates = traffic.getTrafficReport({ country: "US", range: 7 }, now);
+    expect(unitedStates.states.find((row) => row.state === "CA")?.views).toBe(2);
+    expect(unitedStates.states.find((row) => row.state === "VA")?.views).toBe(1);
+    expect(unitedStates.states.find((row) => row.state === "CN")).toBeUndefined();
 
     const visits = traffic.listTrafficVisits({ state: "VA", range: 7 }, now);
     expect(visits).toHaveLength(1);

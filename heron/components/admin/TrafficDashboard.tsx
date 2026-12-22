@@ -17,7 +17,7 @@ import {
 } from "recharts";
 import { trafficCountryFlag, trafficCountryName } from "@/lib/traffic-geo";
 import { trafficStateName } from "@/lib/traffic-us-state-labels";
-import { trafficHref } from "@/lib/traffic-links";
+import { trafficHref, type TrafficBreakdown } from "@/lib/traffic-links";
 import type {
   TrafficCountryRow,
   TrafficDayRow,
@@ -32,6 +32,7 @@ type TrafficDashboardProps = {
   country: string | null;
   state: string | null;
   path: string | null;
+  breakdown: TrafficBreakdown | null;
   series: TrafficDayRow[];
   countries: TrafficCountryRow[];
   states: TrafficStateRow[];
@@ -81,6 +82,7 @@ export default function TrafficDashboard({
   country,
   state,
   path,
+  breakdown,
   series,
   countries,
   states,
@@ -128,7 +130,8 @@ export default function TrafficDashboard({
         day: next.day === undefined ? day : next.day,
         country: next.country === undefined ? country : next.country,
         state: next.state === undefined ? state : next.state,
-        path: next.path === undefined ? path : next.path
+        path: next.path === undefined ? path : next.path,
+        breakdown
       }),
       { scroll: false }
     );
@@ -202,7 +205,9 @@ export default function TrafficDashboard({
       {country ? null : (
         <section className="min-w-0 rounded-xl border border-desert-tan-dark bg-surface p-4 shadow-[0_2px_8px_rgba(72,9,3,0.08)] dark:border-dark-muted dark:bg-dark-surface">
           <h3 className="mt-0 text-chestnut dark:text-dark-text">Countries</h3>
-          <p className="mt-1 text-sm text-olive dark:text-dark-muted">Click a country bar to filter the dashboard.</p>
+          <p className="mt-1 text-sm text-olive dark:text-dark-muted">
+            Click a country bar to filter the dashboard. United States opens a state or visitor breakdown.
+          </p>
           {countryRows.length === 0 ? (
             <p className="mt-2 text-olive dark:text-dark-muted">No country totals yet.</p>
           ) : (
@@ -239,10 +244,10 @@ export default function TrafficDashboard({
         </section>
       )}
 
-      {state || (country && country !== "US") ? null : (
+      {country === "US" && !state && breakdown !== "visitor" ? (
         <section className="min-w-0 rounded-xl border border-desert-tan-dark bg-surface p-4 shadow-[0_2px_8px_rgba(72,9,3,0.08)] dark:border-dark-muted dark:bg-dark-surface">
           <h3 className="mt-0 text-chestnut dark:text-dark-text">U.S. states</h3>
-          <p className="mt-1 text-sm text-olive dark:text-dark-muted">Click a state bar to filter the dashboard.</p>
+          <p className="mt-1 text-sm text-olive dark:text-dark-muted">Click a state bar to see visits from that state.</p>
           {stateRows.length === 0 ? (
             <p className="mt-2 text-olive dark:text-dark-muted">No U.S. state totals yet.</p>
           ) : (
@@ -277,7 +282,7 @@ export default function TrafficDashboard({
             </div>
           )}
         </section>
-      )}
+      ) : null}
 
       {path ? null : (
         <section className="min-w-0 rounded-xl border border-desert-tan-dark bg-surface p-4 shadow-[0_2px_8px_rgba(72,9,3,0.08)] dark:border-dark-muted dark:bg-dark-surface">

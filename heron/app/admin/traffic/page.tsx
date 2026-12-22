@@ -5,7 +5,7 @@ import { adminCardClass, adminNavLinkClass } from "@/lib/admin-ui";
 import { isTrafficVisitorId } from "@/lib/traffic";
 import { trafficCountryFlag, trafficCountryName } from "@/lib/traffic-geo";
 import { trafficStateName } from "@/lib/traffic-us-state-labels";
-import { trafficHref, trafficVisitorLabel } from "@/lib/traffic-links";
+import { trafficHref, trafficVisitorLabel, type TrafficBreakdown } from "@/lib/traffic-links";
 import {
   getTrafficReport,
   getTrafficVisit,
@@ -27,7 +27,22 @@ type TrafficSearch = {
   path?: string;
   visit?: string;
   visitor?: string;
+  breakdown?: string;
 };
+
+function parseBreakdown(value: string | undefined, country: string | null): TrafficBreakdown | null {
+  if (country !== "US") {
+    return null;
+  }
+  return value === "visitor" ? "visitor" : "state";
+}
+
+function breakdownLinkClass(active: boolean): string {
+  if (!active) {
+    return adminNavLinkClass;
+  }
+  return "rounded-lg border border-chestnut bg-desert-tan px-4 py-2 text-chestnut dark:border-caramel dark:bg-dark-surface dark:text-dark-text";
+}
 
 function parseRange(value: string | undefined): TrafficRange {
   if (value === "7" || value === "90") {
@@ -78,7 +93,8 @@ function VisitTable({
   day,
   country,
   state,
-  path
+  path,
+  breakdown
 }: {
   visits: TrafficVisitRow[];
   range: TrafficRange;
@@ -86,6 +102,7 @@ function VisitTable({
   country: string | null;
   state: string | null;
   path: string | null;
+  breakdown: TrafficBreakdown | null;
 }) {
   if (visits.length === 0) {
     return <p className="mt-2 text-olive dark:text-dark-muted">No individual visits stored for this filter yet.</p>;
@@ -100,7 +117,7 @@ function VisitTable({
             className="rounded-lg border border-desert-tan-dark/70 p-3 dark:border-dark-muted/70"
           >
             <Link
-              href={`${trafficHref({ range, day, country, state, path, visit: visit.id })}#visit`}
+              href={`${trafficHref({ range, day, country, state, path, visit: visit.id, breakdown })}#visit`}
               className="font-medium text-copper hover:text-chestnut dark:text-caramel-light"
             >
               <TrafficLocalTime iso={visit.startedAt} />
@@ -142,7 +159,7 @@ function VisitTable({
               <tr key={visit.id} className="border-b border-desert-tan-dark/60 dark:border-dark-muted/60">
                 <td className="py-2 pr-4">
                   <Link
-                    href={`${trafficHref({ range, day, country, state, path, visit: visit.id })}#visit`}
+                    href={`${trafficHref({ range, day, country, state, path, visit: visit.id, breakdown })}#visit`}
                     className="font-medium text-copper hover:text-chestnut dark:text-caramel-light"
                   >
                     <TrafficLocalTime iso={visit.startedAt} />
@@ -188,6 +205,8 @@ export default async function AdminTrafficPage({
     state: params.state,
     path: params.path
   });
+  const breakdown = parseBreakdown(params.breakdown, report.country);
+  const showVisitList = breakdown !== "state" || Boolean(report.state) || Boolean(visitorId) || Boolean(visitId);
   const visits = listTrafficVisits({
     range: report.range,
     day: report.day ?? undefined,
@@ -221,7 +240,8 @@ export default async function AdminTrafficPage({
                 country: report.country,
                 state: report.state,
                 path: report.path,
-                visitor: visitorId
+                visitor: visitorId,
+                breakdown
               })}
               className={adminNavLinkClass}
             >
@@ -236,7 +256,7 @@ export default async function AdminTrafficPage({
             </Link>
             {report.day ? (
               <Link
-                href={trafficHref({ range: report.range, country: report.country, state: report.state, path: report.path, visitor: visitorId })}
+                href={trafficHref({ range: report.range, country: report.country, state: report.state, path: report.path, visitor: visitorId, breakdown })}
                 className={adminNavLinkClass}
               >
                 {report.day} ×
@@ -257,7 +277,8 @@ export default async function AdminTrafficPage({
                   day: report.day,
                   country: "US",
                   path: report.path,
-                  visitor: visitorId
+                  visitor: visitorId,
+                  breakdown: "state"
                 })}
                 className={adminNavLinkClass}
               >
@@ -271,7 +292,8 @@ export default async function AdminTrafficPage({
                   day: report.day,
                   country: report.country,
                   state: report.state,
-                  visitor: visitorId
+                  visitor: visitorId,
+                  breakdown
                 })}
                 className={adminNavLinkClass}
               >
@@ -285,13 +307,45 @@ export default async function AdminTrafficPage({
                   day: report.day,
                   country: report.country,
                   state: report.state,
-                  path: report.path
+                  path: report.path,
+                  breakdown
                 })}
                 className={adminNavLinkClass}
               >
                 {trafficVisitorLabel(visitorId)} ×
               </Link>
             ) : null}
+          </div>
+        ) : null}
+        {breakdown ? (
+          <div className="mt-3 flex flex-wrap gap-2 text-sm">
+            <Link
+              href={trafficHref({
+                range: report.range,
+                day: report.day,
+                country: "US",
+                path: report.path,
+                breakdown: "state"
+              })}
+              className={breakdownLinkClass(breakdown === "state" && !report.state)}
+              aria-current={breakdown === "state" && !report.state ? "page" : undefined}
+            >
+              By state
+            </Link>
+            <Link
+              href={trafficHref({
+                range: report.range,
+                day: report.day,
+                country: "US",
+                state: report.state,
+                path: report.path,
+                breakdown: "visitor"
+              })}
+              className={breakdownLinkClass(breakdown === "visitor" || Boolean(report.state))}
+              aria-current={breakdown === "visitor" || Boolean(report.state) ? "page" : undefined}
+            >
+              By individual visitor
+            </Link>
           </div>
         ) : null}
       </section>
@@ -319,7 +373,7 @@ export default async function AdminTrafficPage({
         </p>
       ) : null}
 
-      {report.stateDataMissing ? (
+      {report.country === "US" && report.stateDataMissing ? (
         <p className="m-0 text-sm text-olive dark:text-dark-muted">
           U.S. state totals start with visits recorded after state tracking was added.
         </p>
@@ -331,6 +385,7 @@ export default async function AdminTrafficPage({
         country={report.country}
         state={report.state}
         path={report.path}
+        breakdown={breakdown}
         series={report.series}
         countries={report.countries}
         states={report.states}
@@ -381,22 +436,25 @@ export default async function AdminTrafficPage({
         </section>
       ) : null}
 
-      <section className={`${adminCardClass} min-w-0`}>
-        <h3 className="mt-0 text-chestnut dark:text-dark-text">
-          {visitorId ? `${trafficVisitorLabel(visitorId)} visits` : "Recent visits"}
-        </h3>
-        <p className="mt-1 text-sm text-olive dark:text-dark-muted">
-          Open a visit to see the pages that person viewed, in order. The latest 40 matching visits are listed.
-        </p>
-        <VisitTable
-          visits={visits}
-          range={report.range}
-          day={report.day}
-          country={report.country}
-          state={report.state}
-          path={report.path}
-        />
-      </section>
+      {showVisitList ? (
+        <section className={`${adminCardClass} min-w-0`}>
+          <h3 className="mt-0 text-chestnut dark:text-dark-text">
+            {visitorId ? `${trafficVisitorLabel(visitorId)} visits` : "Recent visits"}
+          </h3>
+          <p className="mt-1 text-sm text-olive dark:text-dark-muted">
+            Open a visit to see the pages that person viewed, in order. The latest 40 matching visits are listed.
+          </p>
+          <VisitTable
+            visits={visits}
+            range={report.range}
+            day={report.day}
+            country={report.country}
+            state={report.state}
+            path={report.path}
+            breakdown={breakdown}
+          />
+        </section>
+      ) : null}
 
       <p className="m-0 text-sm text-olive dark:text-dark-muted">
         Samuel Lanctot uses the IP2Location LITE database for{" "}

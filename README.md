@@ -103,7 +103,7 @@ graph TD
    npm run dev
    ```
 
-Public pages send a small first-party beacon to `/api/traffic`. Heron stores daily view, visitor, page, country, and U.S. state totals, plus each visit and the pages viewed in that visit. `/admin/traffic` charts those totals and lets an admin open a visit. Country and U.S. state are resolved from the request address, then the address is discarded. An anonymous cookie groups a browser's pages into a visit. Addresses, full user agents, and query strings are not stored. Visit detail and daily totals older than 90 days are deleted automatically. Country lookup uses IP2Location LITE data from https://lite.ip2location.com. U.S. state lookup uses DB-IP City Lite data from https://db-ip.com.
+Public pages send a small first-party beacon to `/api/traffic`. Heron stores daily view, visitor, page, country, and U.S. state totals, plus each visit and the pages viewed in that visit. `/admin/traffic` charts those totals and lets an admin open a visit. Clicking United States opens a breakdown by state or by individual visitor. Country and U.S. state are resolved from the request address, then the address is discarded. An anonymous cookie groups a browser's pages into a visit. Addresses, full user agents, and query strings are not stored. Visit detail and daily totals older than 90 days are deleted automatically. Country lookup uses IP2Location LITE data from https://lite.ip2location.com. U.S. state lookup uses DB-IP City Lite data from https://db-ip.com.
 
 ### Resume builder
 
