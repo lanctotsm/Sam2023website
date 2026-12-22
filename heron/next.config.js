@@ -108,7 +108,8 @@ const nextConfig = {
     "/*": [
       "./node_modules/sharp/**/*",
       "./node_modules/@img/**/*",
-      "./node_modules/ip3country/**/*"
+      "./node_modules/ip3country/**/*",
+      "./geo/**/*"
     ]
   },
   experimental: {
