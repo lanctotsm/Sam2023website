@@ -105,7 +105,7 @@ test.describe("Admin authentication UI", () => {
         await expect(
             page.getByText("Samuel Lanctot uses the IP2Location LITE database for")
         ).toBeVisible();
-        await expect(page.getByRole("link", { name: "IP geolocation" })).toHaveAttribute(
+        await expect(page.getByRole("link", { name: "IP geolocation", exact: true })).toHaveAttribute(
             "href",
             "https://www.ip2location.com"
         );
