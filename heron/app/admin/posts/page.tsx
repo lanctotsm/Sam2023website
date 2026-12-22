@@ -18,6 +18,7 @@ import { MAX_UPLOAD_FILES } from "@/lib/upload-limits";
 import AlbumSelectModal from "@/components/AlbumSelectModal";
 import MarkdownPreview from "@/components/MarkdownPreview";
 import AdminPostsList from "@/components/admin/AdminPostsList";
+import MarkdownToolbar, { applyMarkdownFormat, getShortcutFormat } from "@/components/admin/MarkdownToolbar";
 
 const emptyPost = {
   title: "",
@@ -300,8 +301,10 @@ export default function AdminPostsPage() {
           placeholder="Brief summary of the post"
           rows={2}
         />
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <label className={labelClass}>Content (Markdown)</label>
+        <label htmlFor="post-markdown" className={labelClass}>
+          Content (Markdown)
+        </label>
+        <MarkdownToolbar textareaRef={markdownRef} disabled={loading}>
           <button
             type="button"
             onClick={() => inlineUploadInputRef.current?.click()}
@@ -318,23 +321,31 @@ export default function AdminPostsPage() {
           >
             Insert Album
           </button>
-          <input
-            ref={inlineUploadInputRef}
-            type="file"
-            accept="image/*"
-            multiple
-            className="hidden"
-            onChange={handleUploadAndInsert}
-            disabled={uploadingInline || loading}
-          />
-        </div>
+        </MarkdownToolbar>
+        <input
+          ref={inlineUploadInputRef}
+          type="file"
+          accept="image/*"
+          multiple
+          className="hidden"
+          onChange={handleUploadAndInsert}
+          disabled={uploadingInline || loading}
+        />
         <div className="grid gap-4 md:grid-cols-2">
           <textarea
+            id="post-markdown"
             ref={markdownRef}
             className={inputClass}
             rows={12}
             value={form.markdown}
             onChange={(e) => setForm({ ...form, markdown: e.target.value })}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return;
+              const format = getShortcutFormat(event);
+              if (!format) return;
+              event.preventDefault();
+              applyMarkdownFormat(event.currentTarget, format);
+            }}
             placeholder="Write your post content in markdown..."
           />
           <div className="rounded-lg border border-desert-tan-dark bg-white px-3 py-2.5 dark:border-dark-muted dark:bg-dark-bg">
