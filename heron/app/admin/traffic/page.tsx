@@ -4,6 +4,7 @@ import { getAuthUser } from "@/lib/api-utils";
 import { adminCardClass, adminNavLinkClass } from "@/lib/admin-ui";
 import { isTrafficVisitorId } from "@/lib/traffic";
 import { trafficCountryFlag, trafficCountryName } from "@/lib/traffic-geo";
+import { trafficStateName } from "@/lib/traffic-us-state-labels";
 import { trafficHref, trafficVisitorLabel } from "@/lib/traffic-links";
 import {
   getTrafficReport,
@@ -22,6 +23,7 @@ type TrafficSearch = {
   range?: string;
   day?: string;
   country?: string;
+  state?: string;
   path?: string;
   visit?: string;
   visitor?: string;
@@ -62,17 +64,27 @@ function countryText(code: string): string {
   return `${trafficCountryFlag(code)} ${trafficCountryName(code)}`.trim();
 }
 
+function locationText(country: string, state: string | null): string {
+  const countryLabel = countryText(country);
+  if (country === "US" && state) {
+    return `${countryLabel} · ${trafficStateName(state)}`;
+  }
+  return countryLabel;
+}
+
 function VisitTable({
   visits,
   range,
   day,
   country,
+  state,
   path
 }: {
   visits: TrafficVisitRow[];
   range: TrafficRange;
   day: string | null;
   country: string | null;
+  state: string | null;
   path: string | null;
 }) {
   if (visits.length === 0) {
@@ -88,7 +100,7 @@ function VisitTable({
             className="rounded-lg border border-desert-tan-dark/70 p-3 dark:border-dark-muted/70"
           >
             <Link
-              href={`${trafficHref({ range, day, country, path, visit: visit.id })}#visit`}
+              href={`${trafficHref({ range, day, country, state, path, visit: visit.id })}#visit`}
               className="font-medium text-copper hover:text-chestnut dark:text-caramel-light"
             >
               <TrafficLocalTime iso={visit.startedAt} />
@@ -101,7 +113,7 @@ function VisitTable({
                 {trafficVisitorLabel(visit.visitorId)}
               </Link>
               {" · "}
-              {countryText(visit.country)}
+              {locationText(visit.country, visit.state)}
             </p>
             <p className="mt-1 font-mono text-xs text-olive dark:text-dark-muted">
               {visit.landingPath}
@@ -119,7 +131,7 @@ function VisitTable({
             <tr className="border-b border-desert-tan-dark text-olive-dark dark:border-dark-muted dark:text-dark-muted">
               <th className="py-2 pr-4 font-medium">Started</th>
               <th className="py-2 pr-4 font-medium">Visitor</th>
-              <th className="py-2 pr-4 font-medium">Country</th>
+              <th className="py-2 pr-4 font-medium">Location</th>
               <th className="py-2 pr-4 font-medium">Landing page</th>
               <th className="py-2 pr-4 font-medium">Pages</th>
               <th className="py-2 font-medium">Device</th>
@@ -130,7 +142,7 @@ function VisitTable({
               <tr key={visit.id} className="border-b border-desert-tan-dark/60 dark:border-dark-muted/60">
                 <td className="py-2 pr-4">
                   <Link
-                    href={`${trafficHref({ range, day, country, path, visit: visit.id })}#visit`}
+                    href={`${trafficHref({ range, day, country, state, path, visit: visit.id })}#visit`}
                     className="font-medium text-copper hover:text-chestnut dark:text-caramel-light"
                   >
                     <TrafficLocalTime iso={visit.startedAt} />
@@ -144,7 +156,7 @@ function VisitTable({
                     {trafficVisitorLabel(visit.visitorId)}
                   </Link>
                 </td>
-                <td className="py-2 pr-4">{countryText(visit.country)}</td>
+                <td className="py-2 pr-4">{locationText(visit.country, visit.state)}</td>
                 <td className="py-2 pr-4 font-mono text-xs sm:text-sm">{visit.landingPath}</td>
                 <td className="py-2 pr-4">{visit.pageCount}</td>
                 <td className="py-2 capitalize">{visit.device}</td>
@@ -173,19 +185,22 @@ export default async function AdminTrafficPage({
     range,
     day: params.day,
     country: params.country,
+    state: params.state,
     path: params.path
   });
   const visits = listTrafficVisits({
     range: report.range,
     day: report.day ?? undefined,
     country: report.country ?? undefined,
+    state: report.state ?? undefined,
     path: report.path ?? undefined,
     visitorId: visitorId ?? undefined
   });
   const visit = visitId ? getTrafficVisit(visitId) : null;
 
   const countryLabel = report.country ? countryText(report.country) : null;
-  const filtered = Boolean(report.day || report.country || report.path || visitorId || visitId);
+  const stateLabel = report.state ? trafficStateName(report.state) : null;
+  const filtered = Boolean(report.day || report.country || report.state || report.path || visitorId || visitId);
 
   return (
     <div className="grid min-w-0 gap-4">
@@ -193,8 +208,8 @@ export default async function AdminTrafficPage({
         <h2 className="m-0 text-chestnut dark:text-dark-text">Traffic</h2>
         <p className="mt-2 text-chestnut-dark dark:text-dark-muted">
           First-party page views for the public site. Daily visitor counts use a hash that lasts one UTC day.
-          Individual visits use an anonymous first-party cookie and keep the page sequence, country, device class,
-          and external referrer host. Addresses and full browser strings are not stored.
+          Individual visits use an anonymous first-party cookie and keep the page sequence, country, U.S. state,
+          device class, and external referrer host. Addresses and full browser strings are not stored.
           Visit detail and daily totals older than {report.retentionDays} days are deleted automatically.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
@@ -204,6 +219,7 @@ export default async function AdminTrafficPage({
               href={trafficHref({
                 range: value,
                 country: report.country,
+                state: report.state,
                 path: report.path,
                 visitor: visitorId
               })}
@@ -220,7 +236,7 @@ export default async function AdminTrafficPage({
             </Link>
             {report.day ? (
               <Link
-                href={trafficHref({ range: report.range, country: report.country, path: report.path, visitor: visitorId })}
+                href={trafficHref({ range: report.range, country: report.country, state: report.state, path: report.path, visitor: visitorId })}
                 className={adminNavLinkClass}
               >
                 {report.day} ×
@@ -234,9 +250,29 @@ export default async function AdminTrafficPage({
                 {countryLabel} ×
               </Link>
             ) : null}
+            {stateLabel ? (
+              <Link
+                href={trafficHref({
+                  range: report.range,
+                  day: report.day,
+                  country: "US",
+                  path: report.path,
+                  visitor: visitorId
+                })}
+                className={adminNavLinkClass}
+              >
+                {stateLabel} ×
+              </Link>
+            ) : null}
             {report.path ? (
               <Link
-                href={trafficHref({ range: report.range, day: report.day, country: report.country, visitor: visitorId })}
+                href={trafficHref({
+                  range: report.range,
+                  day: report.day,
+                  country: report.country,
+                  state: report.state,
+                  visitor: visitorId
+                })}
                 className={adminNavLinkClass}
               >
                 {report.path} ×
@@ -244,7 +280,13 @@ export default async function AdminTrafficPage({
             ) : null}
             {visitorId ? (
               <Link
-                href={trafficHref({ range: report.range, day: report.day, country: report.country, path: report.path })}
+                href={trafficHref({
+                  range: report.range,
+                  day: report.day,
+                  country: report.country,
+                  state: report.state,
+                  path: report.path
+                })}
                 className={adminNavLinkClass}
               >
                 {trafficVisitorLabel(visitorId)} ×
@@ -277,13 +319,21 @@ export default async function AdminTrafficPage({
         </p>
       ) : null}
 
+      {report.stateDataMissing ? (
+        <p className="m-0 text-sm text-olive dark:text-dark-muted">
+          U.S. state totals start with visits recorded after state tracking was added.
+        </p>
+      ) : null}
+
       <TrafficDashboard
         range={report.range}
         day={report.day}
         country={report.country}
+        state={report.state}
         path={report.path}
         series={report.series}
         countries={report.countries}
+        states={report.states}
         paths={report.paths}
         showVisitors={report.visitors != null}
       />
@@ -306,7 +356,7 @@ export default async function AdminTrafficPage({
               {trafficVisitorLabel(visit.visitorId)}
             </Link>
             {" · "}
-            {countryText(visit.country)}
+            {locationText(visit.country, visit.state)}
             {" · "}
             {visit.device}
             {visit.referrerHost ? ` · from ${visit.referrerHost}` : ""}
@@ -343,6 +393,7 @@ export default async function AdminTrafficPage({
           range={report.range}
           day={report.day}
           country={report.country}
+          state={report.state}
           path={report.path}
         />
       </section>
@@ -351,6 +402,10 @@ export default async function AdminTrafficPage({
         Samuel Lanctot uses the IP2Location LITE database for{" "}
         <a href="https://www.ip2location.com" className="underline">
           IP geolocation
+        </a>
+        . U.S. state lookup uses{" "}
+        <a href="https://db-ip.com" className="underline">
+          IP Geolocation by DB-IP
         </a>
         .
       </p>

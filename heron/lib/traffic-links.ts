@@ -4,6 +4,7 @@ export type TrafficLinkQuery = {
   range?: TrafficRange;
   day?: string | null;
   country?: string | null;
+  state?: string | null;
   path?: string | null;
   visit?: number | null;
   visitor?: string | null;
@@ -19,6 +20,9 @@ export function trafficHref(query: TrafficLinkQuery): string {
   }
   if (query.country) {
     params.set("country", query.country);
+  }
+  if (query.state) {
+    params.set("state", query.state);
   }
   if (query.path) {
     params.set("path", query.path);

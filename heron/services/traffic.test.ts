@@ -87,6 +87,8 @@ describe("recordTrafficHit", () => {
     sqlite.prepare("INSERT INTO traffic_paths_daily (day, path, views) VALUES (?, ?, 4)").run("2026-09-01", "/");
     sqlite.prepare("INSERT INTO traffic_countries_daily (day, country, views, visitors) VALUES (?, ?, 4, 2)").run("2026-09-01", "CN");
     sqlite.prepare("INSERT INTO traffic_country_paths_daily (day, country, path, views) VALUES (?, ?, ?, 4)").run("2026-09-01", "CN", "/");
+    sqlite.prepare("INSERT INTO traffic_states_daily (day, state, views, visitors) VALUES (?, ?, 4, 2)").run("2026-09-01", "CA");
+    sqlite.prepare("INSERT INTO traffic_state_paths_daily (day, state, path, views) VALUES (?, ?, ?, 4)").run("2026-09-01", "CA", "/");
     sqlite.prepare("INSERT INTO traffic_visitors (day, visitor_hash) VALUES (?, ?)").run("2026-12-20", "oldhash");
     sqlite
       .prepare(
@@ -116,6 +118,8 @@ describe("recordTrafficHit", () => {
     expect(sqlite.prepare("SELECT day FROM traffic_paths_daily WHERE day = ?").get("2026-09-01")).toBeUndefined();
     expect(sqlite.prepare("SELECT day FROM traffic_countries_daily WHERE day = ?").get("2026-09-01")).toBeUndefined();
     expect(sqlite.prepare("SELECT day FROM traffic_country_paths_daily WHERE day = ?").get("2026-09-01")).toBeUndefined();
+    expect(sqlite.prepare("SELECT day FROM traffic_states_daily WHERE day = ?").get("2026-09-01")).toBeUndefined();
+    expect(sqlite.prepare("SELECT day FROM traffic_state_paths_daily WHERE day = ?").get("2026-09-01")).toBeUndefined();
     expect(sqlite.prepare("SELECT day FROM traffic_visitors WHERE day = ?").get("2026-12-20")).toBeUndefined();
     expect(sqlite.prepare("SELECT id FROM traffic_visits WHERE id = ?").get(oldVisit.id)).toBeUndefined();
     expect(sqlite.prepare("SELECT id FROM traffic_page_views WHERE visit_id = ?").get(oldVisit.id)).toBeUndefined();
@@ -157,7 +161,59 @@ describe("recordTrafficHit", () => {
     const overview = traffic.getTrafficReport({ range: 7 }, now);
     expect(overview.countries.find((row) => row.country === "CN")?.views).toBe(2);
     expect(overview.countries.find((row) => row.country === "US")?.views).toBe(1);
+    expect(overview.states.find((row) => row.state === "CA")?.views).toBe(1);
     expect(JSON.stringify(sqlite.prepare("SELECT * FROM traffic_countries_daily").all())).not.toContain("114.114");
+    sqlite.close();
+  });
+
+  it("stores U.S. state totals that can be drilled into by page", async () => {
+    const { traffic, sqlite } = await loadTraffic();
+    const now = new Date("2026-12-21T12:00:00.000Z");
+
+    traffic.recordTrafficHit({
+      path: "/",
+      address: "8.8.8.8",
+      userAgent: "Mozilla/5.0",
+      now
+    });
+    traffic.recordTrafficHit({
+      path: "/posts",
+      address: "8.8.8.8",
+      userAgent: "Mozilla/5.0",
+      now
+    });
+    traffic.recordTrafficHit({
+      path: "/",
+      address: "1.32.233.1",
+      userAgent: "Mozilla/5.0",
+      now
+    });
+    traffic.recordTrafficHit({
+      path: "/",
+      address: "114.114.114.114",
+      userAgent: "Mozilla/5.0",
+      now
+    });
+
+    const california = traffic.getTrafficReport({ state: "CA", range: 7 }, now);
+    expect(california.country).toBe("US");
+    expect(california.views).toBe(2);
+    expect(california.visitors).toBe(1);
+    expect(california.paths.map((row) => row.path).sort()).toEqual(["/", "/posts"]);
+
+    const californiaHome = traffic.getTrafficReport({ state: "CA", path: "/", range: 7 }, now);
+    expect(californiaHome.views).toBe(1);
+
+    const overview = traffic.getTrafficReport({ range: 7 }, now);
+    expect(overview.states.find((row) => row.state === "CA")?.views).toBe(2);
+    expect(overview.states.find((row) => row.state === "VA")?.views).toBe(1);
+    expect(overview.states.find((row) => row.state === "CN")).toBeUndefined();
+
+    const visits = traffic.listTrafficVisits({ state: "VA", range: 7 }, now);
+    expect(visits).toHaveLength(1);
+    expect(visits[0]?.country).toBe("US");
+    expect(visits[0]?.state).toBe("VA");
+    expect(JSON.stringify(sqlite.prepare("SELECT * FROM traffic_states_daily").all())).not.toContain("8.8.8");
     sqlite.close();
   });
 

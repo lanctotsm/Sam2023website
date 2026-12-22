@@ -14,6 +14,7 @@
     "seed:local": "tsx scripts/seed.ts",
     "seed:gallery-fixtures": "tsx scripts/seed-gallery-fixtures.ts",
     "backfill:lqip": "tsx scripts/backfill-lqip.ts",
+    "geo:us-states": "node scripts/build-us-state-db.mjs",
     "populate": "node scripts/populate-sample-data.mjs",
     "cleanup:orphan-s3": "tsx scripts/cleanup-orphan-s3.ts",
     "test:e2e:deps": "bash scripts/ensure-e2e-deps.sh",

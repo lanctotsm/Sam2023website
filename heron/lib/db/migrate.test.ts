@@ -84,4 +84,20 @@ describe("migrateIfNeeded", () => {
 
     expect(index).toEqual({ name: "idx_contact_messages_created_at" });
   });
+
+  it("creates the traffic state tables", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "heron-migrate-"));
+    tempDirs.push(dir);
+    const sqlite = new Database(path.join(dir, "cms.db"), { timeout: 8000 });
+    migrateIfNeeded(sqlite);
+
+    const tables = sqlite
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('traffic_states_daily', 'traffic_state_paths_daily') ORDER BY name"
+      )
+      .all();
+    sqlite.close();
+
+    expect(tables).toEqual([{ name: "traffic_state_paths_daily" }, { name: "traffic_states_daily" }]);
+  });
 });
