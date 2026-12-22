@@ -15,12 +15,15 @@ import {
   XAxis,
   YAxis
 } from "recharts";
+import { trafficBrowserName, trafficDeviceName } from "@/lib/traffic-client-labels";
 import { trafficCountryFlag, trafficCountryName } from "@/lib/traffic-geo";
 import { trafficStateName } from "@/lib/traffic-us-state-labels";
 import { trafficHref, type TrafficBreakdown } from "@/lib/traffic-links";
 import type {
+  TrafficBrowserRow,
   TrafficCountryRow,
   TrafficDayRow,
+  TrafficDeviceRow,
   TrafficPathRow,
   TrafficRange,
   TrafficStateRow
@@ -36,6 +39,8 @@ type TrafficDashboardProps = {
   series: TrafficDayRow[];
   countries: TrafficCountryRow[];
   states: TrafficStateRow[];
+  devices: TrafficDeviceRow[];
+  browsers: TrafficBrowserRow[];
   paths: TrafficPathRow[];
   showVisitors: boolean;
 };
@@ -86,6 +91,8 @@ export default function TrafficDashboard({
   series,
   countries,
   states,
+  devices,
+  browsers,
   paths,
   showVisitors
 }: TrafficDashboardProps) {
@@ -116,6 +123,24 @@ export default function TrafficDashboard({
         label: trafficStateName(row.state)
       })),
     [states]
+  );
+
+  const deviceRows = useMemo(
+    () =>
+      devices.map((row) => ({
+        ...row,
+        label: trafficDeviceName(row.device)
+      })),
+    [devices]
+  );
+
+  const browserRows = useMemo(
+    () =>
+      browsers.map((row) => ({
+        ...row,
+        label: trafficBrowserName(row.browser)
+      })),
+    [browsers]
   );
 
   function go(next: {
@@ -323,6 +348,64 @@ export default function TrafficDashboard({
           )}
         </section>
       )}
+
+      <section className="min-w-0 rounded-xl border border-desert-tan-dark bg-surface p-4 shadow-[0_2px_8px_rgba(72,9,3,0.08)] dark:border-dark-muted dark:bg-dark-surface">
+        <h3 className="mt-0 text-chestnut dark:text-dark-text">Devices</h3>
+        <p className="mt-1 text-sm text-olive dark:text-dark-muted">
+          Desktop, mobile, and tablet totals for the current filter.
+        </p>
+        {deviceRows.length === 0 ? (
+          <p className="mt-2 text-olive dark:text-dark-muted">No device totals yet.</p>
+        ) : (
+          <div className="mt-3 w-full min-w-0 rounded-lg bg-white dark:bg-dark-bg" style={{ height: Math.max(180, deviceRows.length * 36) }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={deviceRows} layout="vertical" margin={{ left: 8, right: 16 }}>
+                <CartesianGrid stroke={colors.grid} strokeDasharray="3 3" />
+                <XAxis type="number" allowDecimals={false} tick={{ fill: colors.text, fontSize: 12 }} />
+                <YAxis
+                  type="category"
+                  dataKey="label"
+                  width={140}
+                  tick={{ fill: colors.text, fontSize: 12 }}
+                />
+                <Tooltip
+                  contentStyle={{ background: colors.surface, borderColor: colors.grid, color: colors.text }}
+                />
+                <Bar dataKey="views" name="Views" fill={colors.visitors} maxBarSize={22} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+      </section>
+
+      <section className="min-w-0 rounded-xl border border-desert-tan-dark bg-surface p-4 shadow-[0_2px_8px_rgba(72,9,3,0.08)] dark:border-dark-muted dark:bg-dark-surface">
+        <h3 className="mt-0 text-chestnut dark:text-dark-text">Browsers</h3>
+        <p className="mt-1 text-sm text-olive dark:text-dark-muted">
+          Browser family totals for the current filter. Full browser strings are not stored.
+        </p>
+        {browserRows.length === 0 ? (
+          <p className="mt-2 text-olive dark:text-dark-muted">No browser totals yet.</p>
+        ) : (
+          <div className="mt-3 w-full min-w-0 rounded-lg bg-white dark:bg-dark-bg" style={{ height: Math.max(180, browserRows.length * 36) }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={browserRows} layout="vertical" margin={{ left: 8, right: 16 }}>
+                <CartesianGrid stroke={colors.grid} strokeDasharray="3 3" />
+                <XAxis type="number" allowDecimals={false} tick={{ fill: colors.text, fontSize: 12 }} />
+                <YAxis
+                  type="category"
+                  dataKey="label"
+                  width={140}
+                  tick={{ fill: colors.text, fontSize: 12 }}
+                />
+                <Tooltip
+                  contentStyle={{ background: colors.surface, borderColor: colors.grid, color: colors.text }}
+                />
+                <Bar dataKey="views" name="Views" fill={colors.views} maxBarSize={22} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+      </section>
     </div>
   );
 }

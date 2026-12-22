@@ -3,6 +3,7 @@ import TrafficDashboard, { TrafficLocalTime } from "@/components/admin/TrafficDa
 import { getAuthUser } from "@/lib/api-utils";
 import { adminCardClass, adminNavLinkClass } from "@/lib/admin-ui";
 import { isTrafficVisitorId } from "@/lib/traffic";
+import { trafficBrowserName, trafficDeviceName } from "@/lib/traffic-client-labels";
 import { trafficCountryFlag, trafficCountryName } from "@/lib/traffic-geo";
 import { trafficStateName } from "@/lib/traffic-us-state-labels";
 import { trafficHref, trafficVisitorLabel, type TrafficBreakdown } from "@/lib/traffic-links";
@@ -137,7 +138,9 @@ function VisitTable({
               {" · "}
               {visit.pageCount === 1 ? "1 page" : `${visit.pageCount} pages`}
               {" · "}
-              {visit.device}
+              {trafficDeviceName(visit.device)}
+              {" · "}
+              {trafficBrowserName(visit.browser)}
             </p>
           </div>
         ))}
@@ -151,7 +154,8 @@ function VisitTable({
               <th className="py-2 pr-4 font-medium">Location</th>
               <th className="py-2 pr-4 font-medium">Landing page</th>
               <th className="py-2 pr-4 font-medium">Pages</th>
-              <th className="py-2 font-medium">Device</th>
+              <th className="py-2 pr-4 font-medium">Device</th>
+              <th className="py-2 font-medium">Browser</th>
             </tr>
           </thead>
           <tbody>
@@ -176,7 +180,8 @@ function VisitTable({
                 <td className="py-2 pr-4">{locationText(visit.country, visit.state)}</td>
                 <td className="py-2 pr-4 font-mono text-xs sm:text-sm">{visit.landingPath}</td>
                 <td className="py-2 pr-4">{visit.pageCount}</td>
-                <td className="py-2 capitalize">{visit.device}</td>
+                <td className="py-2 pr-4">{trafficDeviceName(visit.device)}</td>
+                <td className="py-2">{trafficBrowserName(visit.browser)}</td>
               </tr>
             ))}
           </tbody>
@@ -228,7 +233,7 @@ export default async function AdminTrafficPage({
         <p className="mt-2 text-chestnut-dark dark:text-dark-muted">
           First-party page views for the public site. Daily visitor counts use a hash that lasts one UTC day.
           Individual visits use an anonymous first-party cookie and keep the page sequence, country, U.S. state,
-          device class, and external referrer host. Addresses and full browser strings are not stored.
+          device type, browser family, and external referrer host. Addresses and full browser strings are not stored.
           Visit detail and daily totals older than {report.retentionDays} days are deleted automatically.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
@@ -379,6 +384,12 @@ export default async function AdminTrafficPage({
         </p>
       ) : null}
 
+      {report.browserDataMissing ? (
+        <p className="m-0 text-sm text-olive dark:text-dark-muted">
+          Browser totals start with visits recorded after browser tracking was added. Earlier visits appear as Unknown.
+        </p>
+      ) : null}
+
       <TrafficDashboard
         range={report.range}
         day={report.day}
@@ -389,6 +400,8 @@ export default async function AdminTrafficPage({
         series={report.series}
         countries={report.countries}
         states={report.states}
+        devices={report.devices}
+        browsers={report.browsers}
         paths={report.paths}
         showVisitors={report.visitors != null}
       />
@@ -413,7 +426,9 @@ export default async function AdminTrafficPage({
             {" · "}
             {locationText(visit.country, visit.state)}
             {" · "}
-            {visit.device}
+            {trafficDeviceName(visit.device)}
+            {" · "}
+            {trafficBrowserName(visit.browser)}
             {visit.referrerHost ? ` · from ${visit.referrerHost}` : ""}
           </p>
           <p className="mt-1 break-words text-sm text-olive dark:text-dark-muted">

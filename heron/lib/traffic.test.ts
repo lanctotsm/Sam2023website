@@ -7,6 +7,7 @@ import {
   normalizeTrafficPath,
   normalizeVisitPath,
   readTrafficVisitorCookie,
+  trafficBrowser,
   trafficDevice,
   utcDay,
   utcDayOffset
@@ -74,7 +75,15 @@ describe("traffic helpers", () => {
     expect(readTrafficVisitorCookie(`theme=dark; heron_vid=${id}`)).toBe(id);
     expect(readTrafficVisitorCookie("heron_vid=not-a-uuid")).toBeNull();
     expect(trafficDevice("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)")).toBe("mobile");
+    expect(trafficDevice("Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)")).toBe("tablet");
+    expect(trafficDevice("Mozilla/5.0 (Linux; Android 14; SM-X810)")).toBe("tablet");
     expect(trafficDevice("Mozilla/5.0")).toBe("desktop");
+    expect(trafficBrowser("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")).toBe("chrome");
+    expect(trafficBrowser("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15")).toBe("safari");
+    expect(trafficBrowser("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:121.0) Gecko/20100101 Firefox/121.0")).toBe("firefox");
+    expect(trafficBrowser("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Edg/120.0.0.0")).toBe("edge");
+    expect(trafficBrowser("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/23.0 Chrome/115.0.0.0 Mobile Safari/537.36")).toBe("samsung");
+    expect(trafficBrowser(null)).toBe("unknown");
     expect(normalizeReferrerHost("https://www.google.com/search?q=sam", "samlanctot.com")).toBe("www.google.com");
     expect(normalizeReferrerHost("https://samlanctot.com/posts", "samlanctot.com")).toBeNull();
   });

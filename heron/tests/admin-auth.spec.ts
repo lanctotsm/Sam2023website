@@ -92,6 +92,8 @@ test.describe("Admin authentication UI", () => {
         await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
         await expect(page.getByRole("heading", { name: "Views by day" })).toBeVisible();
         await expect(page.getByRole("heading", { name: "Countries" })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Devices" })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Browsers" })).toBeVisible();
         await expect(page.getByRole("heading", { name: "U.S. states" })).toHaveCount(0);
         await expect(page.getByRole("heading", { name: "Recent visits" })).toBeVisible();
         await page.goto("/admin/traffic?country=US");

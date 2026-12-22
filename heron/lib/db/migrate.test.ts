@@ -100,4 +100,16 @@ describe("migrateIfNeeded", () => {
 
     expect(tables).toEqual([{ name: "traffic_state_paths_daily" }, { name: "traffic_states_daily" }]);
   });
+
+  it("adds a browser column to traffic visits", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "heron-migrate-"));
+    tempDirs.push(dir);
+    const sqlite = new Database(path.join(dir, "cms.db"), { timeout: 8000 });
+    migrateIfNeeded(sqlite);
+
+    const columns = sqlite.prepare("PRAGMA table_info(traffic_visits)").all() as Array<{ name: string }>;
+    sqlite.close();
+
+    expect(columns.some((column) => column.name === "browser")).toBe(true);
+  });
 });

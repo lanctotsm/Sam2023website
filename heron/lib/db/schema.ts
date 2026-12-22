@@ -242,6 +242,7 @@ export const trafficVisits = sqliteTable(
     landingPath: text("landing_path").notNull(),
     referrerHost: text("referrer_host"),
     device: text("device").notNull(),
+    browser: text("browser"),
     pageCount: integer("page_count").notNull().default(1)
   },
   (table) => ({
