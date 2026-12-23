@@ -3,10 +3,10 @@ import {
     resolveTemplateId,
     sanitizeTemplateData,
 } from "@/lib/homeSectionTemplates/definitions";
-import type { HomeSectionTemplateId } from "@/lib/homeSectionTemplates/types";
 import { isAllowedFeedUrl } from "@/lib/feeds/urlSafety";
 import type {
     PostsListSectionData,
+    PostsPageHomeTemplateId,
     PostsPageSection,
     PostsPageSectionData,
     PostsPageSettings,
@@ -52,14 +52,18 @@ export const POSTS_PAGE_TEMPLATE_DEFS = {
     },
 };
 
-export function isHomeTemplateId(id: PostsPageTemplateId): id is HomeSectionTemplateId {
+export function isHomeTemplateId(id: PostsPageTemplateId): id is PostsPageHomeTemplateId {
     return (POSTS_PAGE_HOME_TEMPLATE_IDS as readonly string[]).includes(id);
 }
 
 function resolvePostsPageTemplateId(raw: unknown): PostsPageTemplateId | null {
     if (typeof raw !== "string" || raw.length === 0) return null;
     if (raw === "posts-list" || raw === "rss-feed") return raw;
-    return resolveTemplateId(raw);
+    const homeId = resolveTemplateId(raw);
+    if (homeId && (POSTS_PAGE_HOME_TEMPLATE_IDS as readonly string[]).includes(homeId)) {
+        return homeId as PostsPageTemplateId;
+    }
+    return null;
 }
 
 function sanitizePostsPageSectionData(

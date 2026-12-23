@@ -49,3 +49,5 @@ export const POSTS_PAGE_HOME_TEMPLATE_IDS = [
     "tag-list",
     "contact",
 ] as const satisfies readonly PostsPageTemplateId[];
+
+export type PostsPageHomeTemplateId = (typeof POSTS_PAGE_HOME_TEMPLATE_IDS)[number];
