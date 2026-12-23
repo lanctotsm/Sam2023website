@@ -20,10 +20,10 @@ export type InsertedImageMarkdown = {
   size: ImageDisplaySize | null;
 };
 
-const MIN_PX = 16;
-const MAX_PX = 4000;
-const MIN_PERCENT = 5;
-const MAX_PERCENT = 100;
+export const IMAGE_SIZE_BOUNDS = {
+  px: { min: 16, max: 4000 },
+  "%": { min: 5, max: 100 }
+} as const;
 
 /** Encoded in the markdown image title so ReactMarkdown can keep a normal image node. */
 export const RENDER_SIZE_PREFIX = "heron-w:";
@@ -48,14 +48,10 @@ export const IMAGE_SIZE_PRESETS: {
 
 export function clampImageDisplaySize(size: ImageDisplaySize): ImageDisplaySize | null {
   if (!Number.isFinite(size.value)) return null;
-  if (size.unit === "%") {
-    const value = Math.round(size.value);
-    if (value < MIN_PERCENT || value > MAX_PERCENT) return null;
-    return { unit: "%", value };
-  }
   const value = Math.round(size.value);
-  if (value < MIN_PX || value > MAX_PX) return null;
-  return { unit: "px", value };
+  const { min, max } = IMAGE_SIZE_BOUNDS[size.unit];
+  if (value < min || value > max) return null;
+  return { unit: size.unit, value };
 }
 
 export function parseImageDisplaySize(raw: string | null | undefined): ImageDisplaySize | null {
@@ -529,7 +525,8 @@ function isBlockBoundaryLine(line: string): boolean {
   if (/^>/.test(trimmed)) return true;
   if (/^([-*+]|\d{1,9}[.)])\s/.test(trimmed)) return true;
   if (/^(\*\s*){3,}$|^(-\s*){3,}$|^(_\s*){3,}$/.test(trimmed)) return true;
-  return findMarkdownImages(trimmed).length === 1 && findMarkdownImages(trimmed)[0].raw === trimmed;
+  const images = findMarkdownImages(trimmed);
+  return images.length === 1 && images[0].raw === trimmed;
 }
 
 function attachableParagraph(text: string): string | null {
@@ -540,8 +537,10 @@ function attachableParagraph(text: string): string | null {
   return trimmed;
 }
 
-export function detectMarkdownImagePlacement(markdown: string, index: number): ImagePlacement {
-  const image = findMarkdownImages(markdown)[index];
+export function detectMarkdownImagePlacement(
+  markdown: string,
+  image: MarkdownImageMatch | undefined
+): ImagePlacement {
   if (!image) return "block";
   const bounds = paragraphBounds(markdown, image.start);
   const paragraph = markdown.slice(bounds.start, bounds.end);
@@ -556,7 +555,7 @@ export function setMarkdownImagePlacement(
   placement: ImagePlacement
 ): string {
   const image = findMarkdownImages(markdown)[index];
-  if (!image || detectMarkdownImagePlacement(markdown, index) === placement) return markdown;
+  if (!image || detectMarkdownImagePlacement(markdown, image) === placement) return markdown;
 
   const before = markdown.slice(0, image.start);
   const after = markdown.slice(image.end);

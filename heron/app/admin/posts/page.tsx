@@ -401,15 +401,6 @@ export default function AdminPostsPage() {
     setPendingInsertImages(null);
   };
 
-  const openResizeForIndex = (index: number) => {
-    const images = findMarkdownImages(form.markdown);
-    if (!images[index]) {
-      toast.error("Place the cursor on an image, or click one in the preview.");
-      return;
-    }
-    setResizeImageIndex(index);
-  };
-
   const handlePreviewImageSelect = (src: string, index: number | null) => {
     if (index !== null && findMarkdownImages(form.markdown)[index]) {
       setResizeImageIndex(index);
@@ -426,7 +417,12 @@ export default function AdminPostsPage() {
   const handleResizeToolbar = () => {
     rememberMarkdownSelection();
     const cursor = savedSelectionRef.current.start;
-    openResizeForIndex(findMarkdownImageIndexAtCursor(form.markdown, cursor));
+    const index = findMarkdownImageIndexAtCursor(form.markdown, cursor);
+    if (index === -1) {
+      toast.error("Place the cursor on an image, or click one in the preview.");
+      return;
+    }
+    setResizeImageIndex(index);
   };
 
   const handleConfirmResize = (size: ImageDisplaySize | null, placement: ImagePlacement) => {
@@ -441,6 +437,10 @@ export default function AdminPostsPage() {
     setResizeImageIndex(null);
     toast.success("Image updated.");
   };
+
+  const resizeImage = resizeImageIndex === null
+    ? undefined
+    : findMarkdownImages(form.markdown)[resizeImageIndex];
 
   return (
     <div className="flex flex-col gap-6">
@@ -672,10 +672,10 @@ export default function AdminPostsPage() {
         <PostImageOptionsModal
           isOpen
           mode="resize"
-          previewUrl={findMarkdownImages(form.markdown)[resizeImageIndex]?.url}
-          previewAlt={findMarkdownImages(form.markdown)[resizeImageIndex]?.alt}
-          initialSize={findMarkdownImages(form.markdown)[resizeImageIndex]?.size ?? null}
-          initialPlacement={detectMarkdownImagePlacement(form.markdown, resizeImageIndex)}
+          previewUrl={resizeImage?.url}
+          previewAlt={resizeImage?.alt}
+          initialSize={resizeImage?.size}
+          initialPlacement={detectMarkdownImagePlacement(form.markdown, resizeImage)}
           onClose={() => setResizeImageIndex(null)}
           onConfirm={({ size, placement }) => handleConfirmResize(size, placement)}
           onReplaceUpload={() => replaceUploadInputRef.current?.click()}

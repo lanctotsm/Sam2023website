@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import {
+  IMAGE_SIZE_BOUNDS,
   IMAGE_SIZE_PRESETS,
-  clampImageDisplaySize,
-  formatImageDisplaySize,
+  imageDisplayCssWidth,
   parseImageDisplaySize,
   sizesEqual,
   type ImageDisplaySize,
@@ -34,6 +34,8 @@ type PostImageOptionsModalProps = {
   onReplaceFromLibrary?: () => void;
 };
 
+const SIZE_OPTIONS = [...IMAGE_SIZE_PRESETS, { id: "custom", label: "Custom" }];
+
 function presetIdForSize(size: ImageDisplaySize | null): string {
   const match = IMAGE_SIZE_PRESETS.find((preset) => sizesEqual(preset.size, size));
   return match?.id ?? "custom";
@@ -52,49 +54,37 @@ export default function PostImageOptionsModal({
   onReplaceUpload,
   onReplaceFromLibrary
 }: PostImageOptionsModalProps) {
-  const [size, setSize] = useState<ImageDisplaySize | null>(initialSize);
   const [placement, setPlacement] = useState<ImagePlacement>(initialPlacement);
-  const [presetId, setPresetId] = useState(presetIdForSize(initialSize));
+  const [presetId, setPresetId] = useState(() => presetIdForSize(initialSize));
   const [customValue, setCustomValue] = useState(
     initialSize ? String(initialSize.value) : "320"
   );
   const [customUnit, setCustomUnit] = useState<"px" | "%">(initialSize?.unit ?? "px");
-  const [error, setError] = useState("");
+  const [showCustomError, setShowCustomError] = useState(false);
 
   if (!isOpen) return null;
 
+  const isCustom = presetId === "custom";
+  const size = isCustom
+    ? parseImageDisplaySize(`${customValue}${customUnit}`)
+    : IMAGE_SIZE_PRESETS.find((preset) => preset.id === presetId)?.size ?? null;
+  const invalidCustomSize = isCustom && !size;
+  const { min, max } = IMAGE_SIZE_BOUNDS[customUnit];
+
   const applyPreset = (id: string) => {
     setPresetId(id);
-    setError("");
-    if (id === "custom") {
-      const parsed = parseImageDisplaySize(`${customValue}${customUnit === "%" ? "%" : ""}`);
-      setSize(parsed);
-      return;
-    }
-    const preset = IMAGE_SIZE_PRESETS.find((item) => item.id === id);
-    setSize(preset?.size ?? null);
+    setShowCustomError(false);
   };
 
   const applyCustom = (value: string, unit: "px" | "%") => {
     setCustomValue(value);
     setCustomUnit(unit);
-    setPresetId("custom");
-    const parsed = clampImageDisplaySize({
-      unit,
-      value: Number(value)
-    });
-    setSize(parsed);
-    setError(parsed ? "" : unit === "%" ? "Enter a width from 5% to 100%." : "Enter a width from 16px to 4000px.");
+    setShowCustomError(true);
   };
 
   const handleConfirm = () => {
-    if (presetId === "custom") {
-      const parsed = parseImageDisplaySize(`${customValue}${customUnit === "%" ? "%" : ""}`);
-      if (!parsed) {
-        setError(customUnit === "%" ? "Enter a width from 5% to 100%." : "Enter a width from 16px to 4000px.");
-        return;
-      }
-      onConfirm({ size: parsed, placement });
+    if (invalidCustomSize) {
+      setShowCustomError(true);
       return;
     }
     onConfirm({ size, placement });
@@ -143,33 +133,22 @@ export default function PostImageOptionsModal({
           <fieldset>
             <legend className={labelClass}>Display size</legend>
             <div className="mt-2 flex flex-wrap gap-2">
-              {IMAGE_SIZE_PRESETS.map((preset) => (
+              {SIZE_OPTIONS.map(({ id, label }) => (
                 <button
-                  key={preset.id}
+                  key={id}
                   type="button"
-                  onClick={() => applyPreset(preset.id)}
+                  onClick={() => applyPreset(id)}
                   className={`rounded-lg border px-3 py-1.5 text-sm transition ${
-                    presetId === preset.id
+                    presetId === id
                       ? "border-chestnut bg-chestnut text-desert-tan dark:border-dark-text dark:bg-dark-text dark:text-dark-bg"
                       : "border-chestnut bg-transparent text-chestnut hover:bg-chestnut/5 dark:border-dark-text dark:text-dark-text dark:hover:bg-dark-bg"
                   }`}
                 >
-                  {preset.label}
+                  {label}
                 </button>
               ))}
-              <button
-                type="button"
-                onClick={() => applyPreset("custom")}
-                className={`rounded-lg border px-3 py-1.5 text-sm transition ${
-                  presetId === "custom"
-                    ? "border-chestnut bg-chestnut text-desert-tan dark:border-dark-text dark:bg-dark-text dark:text-dark-bg"
-                    : "border-chestnut bg-transparent text-chestnut hover:bg-chestnut/5 dark:border-dark-text dark:text-dark-text dark:hover:bg-dark-bg"
-                }`}
-              >
-                Custom
-              </button>
             </div>
-            {presetId === "custom" && (
+            {isCustom && (
               <div className="mt-3 flex items-end gap-2">
                 <div className="flex-1">
                   <label htmlFor="post-image-custom-width" className={labelClass}>
@@ -179,8 +158,8 @@ export default function PostImageOptionsModal({
                     id="post-image-custom-width"
                     className={inputClass}
                     type="number"
-                    min={customUnit === "%" ? 5 : 16}
-                    max={customUnit === "%" ? 100 : 4000}
+                    min={min}
+                    max={max}
                     value={customValue}
                     onChange={(event) => applyCustom(event.target.value, customUnit)}
                   />
@@ -203,49 +182,47 @@ export default function PostImageOptionsModal({
             )}
             <p className="mt-2 text-xs text-olive dark:text-dark-muted">
               {size
-                ? `The image will display at ${formatImageDisplaySize(size)}${size.unit === "px" ? "px" : ""} wide.`
+                ? `The image will display at ${imageDisplayCssWidth(size)} wide.`
                 : "The image will use the full content width."}
             </p>
           </fieldset>
 
-          {(mode === "insert" || mode === "resize") && (
-            <fieldset>
-              <legend className={labelClass}>Placement</legend>
-              <div className="mt-2 flex flex-col gap-2">
-                <label className="flex items-start gap-2 text-sm text-chestnut-dark dark:text-dark-text">
-                  <input
-                    type="radio"
-                    name="post-image-placement"
-                    checked={placement === "block"}
-                    onChange={() => setPlacement("block")}
-                  />
-                  <span>
-                    Own line
-                    <span className="block text-xs text-olive dark:text-dark-muted">
-                      Place the image in its own paragraph.
-                    </span>
+          <fieldset>
+            <legend className={labelClass}>Placement</legend>
+            <div className="mt-2 flex flex-col gap-2">
+              <label className="flex items-start gap-2 text-sm text-chestnut-dark dark:text-dark-text">
+                <input
+                  type="radio"
+                  name="post-image-placement"
+                  checked={placement === "block"}
+                  onChange={() => setPlacement("block")}
+                />
+                <span>
+                  Own line
+                  <span className="block text-xs text-olive dark:text-dark-muted">
+                    Place the image in its own paragraph.
                   </span>
-                </label>
-                <label className="flex items-start gap-2 text-sm text-chestnut-dark dark:text-dark-text">
-                  <input
-                    type="radio"
-                    name="post-image-placement"
-                    checked={placement === "inline"}
-                    onChange={() => {
-                      setPlacement("inline");
-                      if (presetId === "full") applyPreset("small");
-                    }}
-                  />
-                  <span>
-                    Inline with text
-                    <span className="block text-xs text-olive dark:text-dark-muted">
-                      Place the image beside the previous paragraph, or beside nearby words.
-                    </span>
+                </span>
+              </label>
+              <label className="flex items-start gap-2 text-sm text-chestnut-dark dark:text-dark-text">
+                <input
+                  type="radio"
+                  name="post-image-placement"
+                  checked={placement === "inline"}
+                  onChange={() => {
+                    setPlacement("inline");
+                    if (presetId === "full") applyPreset("small");
+                  }}
+                />
+                <span>
+                  Inline with text
+                  <span className="block text-xs text-olive dark:text-dark-muted">
+                    Place the image beside the previous paragraph, or beside nearby words.
                   </span>
-                </label>
-              </div>
-            </fieldset>
-          )}
+                </span>
+              </label>
+            </div>
+          </fieldset>
 
           {mode === "resize" && (onReplaceUpload || onReplaceFromLibrary) && (
             <div>
@@ -276,7 +253,11 @@ export default function PostImageOptionsModal({
             </div>
           )}
 
-          {error && <p className="text-sm text-copper dark:text-copper-light">{error}</p>}
+          {showCustomError && invalidCustomSize && (
+            <p className="text-sm text-copper dark:text-copper-light">
+              Enter a width from {min}{customUnit} to {max}{customUnit}.
+            </p>
+          )}
         </div>
 
         <div className="flex justify-end gap-3 border-t border-desert-tan-dark p-4 dark:border-dark-muted">
