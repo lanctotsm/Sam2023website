@@ -1,4 +1,5 @@
 import { asc, eq } from "drizzle-orm";
+import { revalidateTag, unstable_cache } from "next/cache";
 import { getDb } from "@/lib/db";
 import { colorSchemes } from "@/lib/db/schema";
 import {
@@ -18,6 +19,18 @@ import { COLOR_SCHEME_SETTING } from "@/lib/colorSchemes";
 
 type ColorSchemeRow = typeof colorSchemes.$inferSelect;
 
+export const COLOR_SCHEMES_TAG = "color-schemes";
+
+function invalidateColorSchemesCache() {
+    try {
+        // Match settings: expire immediately so the next public render reads
+        // the edited palette instead of serving a stale Cache Components shell.
+        revalidateTag(COLOR_SCHEMES_TAG, { expire: 0 });
+    } catch (err) {
+        console.error("Failed to revalidate color schemes cache:", err);
+    }
+}
+
 function rowToScheme(row: ColorSchemeRow): ColorScheme | null {
     const tokens = parseColorSchemeTokens(row.tokens);
     if (!tokens) return null;
@@ -30,12 +43,12 @@ function rowToScheme(row: ColorSchemeRow): ColorScheme | null {
     };
 }
 
-async function insertBuiltinSchemes(): Promise<void> {
+async function insertBuiltinSchemes(): Promise<boolean> {
     const db = getDb();
     const existing = await db.select({ id: colorSchemes.id }).from(colorSchemes);
     const existingIds = new Set(existing.map((row) => row.id));
     const missing = listBuiltinColorSchemes().filter((scheme) => !existingIds.has(scheme.id));
-    if (missing.length === 0) return;
+    if (missing.length === 0) return false;
 
     await db.insert(colorSchemes).values(
         missing.map((scheme) => ({
@@ -47,10 +60,10 @@ async function insertBuiltinSchemes(): Promise<void> {
             sortOrder: COLOR_SCHEME_IDS.indexOf(scheme.id as (typeof COLOR_SCHEME_IDS)[number]),
         }))
     );
+    return true;
 }
 
-export async function listStoredColorSchemes(): Promise<ColorScheme[]> {
-    await insertBuiltinSchemes();
+async function readStoredColorSchemes(): Promise<ColorScheme[]> {
     const rows = await getDb()
         .select()
         .from(colorSchemes)
@@ -58,10 +71,22 @@ export async function listStoredColorSchemes(): Promise<ColorScheme[]> {
     return rows.map(rowToScheme).filter((scheme): scheme is ColorScheme => scheme !== null);
 }
 
+const getCachedStoredColorSchemes = unstable_cache(
+    readStoredColorSchemes,
+    ["color-schemes-list"],
+    { tags: [COLOR_SCHEMES_TAG] }
+);
+
+export async function listStoredColorSchemes(): Promise<ColorScheme[]> {
+    if (await insertBuiltinSchemes()) {
+        invalidateColorSchemesCache();
+    }
+    return getCachedStoredColorSchemes();
+}
+
 export async function getStoredColorScheme(id: string): Promise<ColorScheme | null> {
-    await insertBuiltinSchemes();
-    const rows = await getDb().select().from(colorSchemes).where(eq(colorSchemes.id, id)).limit(1);
-    return rows[0] ? rowToScheme(rows[0]) : null;
+    const schemes = await listStoredColorSchemes();
+    return schemes.find((scheme) => scheme.id === id) ?? null;
 }
 
 export async function resolveActiveColorScheme(): Promise<ColorScheme> {
@@ -116,6 +141,7 @@ export async function createCustomColorScheme(input: {
         builtin: false,
         sortOrder: nextCustomSortOrder(schemes),
     });
+    invalidateColorSchemesCache();
     return created;
 }
 
@@ -142,6 +168,7 @@ export async function updateStoredColorScheme(
             updatedAt: new Date().toISOString(),
         })
         .where(eq(colorSchemes.id, id));
+    invalidateColorSchemesCache();
     return { ...current, label, description, tokens };
 }
 
@@ -161,6 +188,7 @@ export async function resetBuiltinColorScheme(id: string): Promise<ColorScheme> 
             updatedAt: new Date().toISOString(),
         })
         .where(eq(colorSchemes.id, id));
+    invalidateColorSchemesCache();
     return original;
 }
 
@@ -173,6 +201,7 @@ export async function deleteCustomColorScheme(id: string): Promise<void> {
         throw new Error("Base templates cannot be deleted");
     }
     await getDb().delete(colorSchemes).where(eq(colorSchemes.id, id));
+    invalidateColorSchemesCache();
     const selected = parseColorSchemeId(await getSetting(COLOR_SCHEME_SETTING));
     if (selected === id) {
         await updateSetting(COLOR_SCHEME_SETTING, DEFAULT_COLOR_SCHEME_ID);

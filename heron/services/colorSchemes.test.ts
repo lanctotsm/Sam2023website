@@ -4,9 +4,11 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { COLOR_SCHEMES } from "@/lib/colorSchemes";
 
+const revalidateTag = vi.fn();
+
 vi.mock("next/cache", () => ({
     unstable_cache: (fn: unknown) => fn,
-    revalidateTag: vi.fn(),
+    revalidateTag: (...args: unknown[]) => revalidateTag(...args),
 }));
 
 const tempDirs: string[] = [];
@@ -24,6 +26,7 @@ async function loadService() {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "heron-schemes-"));
     tempDirs.push(dir);
     process.env.CMS_DB_PATH = path.join(dir, "cms.db");
+    revalidateTag.mockReset();
     vi.resetModules();
     return import("./colorSchemes");
 }
@@ -45,6 +48,7 @@ describe("stored color schemes", () => {
             tokens: { ...COLOR_SCHEMES.ocean.tokens, canvas: "#112233" },
         });
         expect(edited.tokens.canvas).toBe("#112233");
+        expect(revalidateTag).toHaveBeenCalledWith("color-schemes", { expire: 0 });
 
         const again = await service.listStoredColorSchemes();
         expect(again.find((scheme) => scheme.id === "ocean")?.tokens.canvas).toBe("#112233");
