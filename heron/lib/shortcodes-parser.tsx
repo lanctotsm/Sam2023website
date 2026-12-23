@@ -1,8 +1,25 @@
 import React from "react";
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import MarkdownImage from "@/components/MarkdownImage";
+import { remarkPostImageLayout, rewriteMarkdownImagesForRender } from "@/lib/markdown-images";
 
 const SHORTCODE_REGEX = /\[\[(\w+):([\w-]+)\]\]/g;
+
+const defaultMarkdownComponents: Components = {
+    img: ({ src, alt, title, ...props }) => (
+        <MarkdownImage
+            src={typeof src === "string" ? src : undefined}
+            alt={alt}
+            title={title}
+            data-layout={"data-layout" in props && props["data-layout"] === "inline" ? "inline" : "block"}
+        />
+    )
+};
+
+export type ParseShortcodesOptions = {
+    components?: Components;
+};
 
 /**
  * Parses a markdown string containing [[type:identifier]] shortcodes and
@@ -12,12 +29,17 @@ const SHORTCODE_REGEX = /\[\[(\w+):([\w-]+)\]\]/g;
  */
 export function parseShortcodes(
     markdown: string,
-    renderShortcode: (type: string, identifier: string, key: string) => React.ReactNode
+    renderShortcode: (type: string, identifier: string, key: string) => React.ReactNode,
+    options?: ParseShortcodesOptions
 ): React.ReactNode[] {
     const parts: React.ReactNode[] = [];
     let lastIndex = 0;
     let match;
     let keyCounter = 0;
+    const components = {
+        ...defaultMarkdownComponents,
+        ...options?.components
+    };
 
     // Reset regex state (regex is module-level, must reset before each use)
     SHORTCODE_REGEX.lastIndex = 0;
@@ -26,8 +48,12 @@ export function parseShortcodes(
         const textBefore = markdown.slice(lastIndex, match.index);
         if (textBefore.trim()) {
             parts.push(
-                <ReactMarkdown key={`md-${keyCounter++}`} remarkPlugins={[remarkGfm]}>
-                    {textBefore}
+                <ReactMarkdown
+                    key={`md-${keyCounter++}`}
+                    remarkPlugins={[remarkGfm, remarkPostImageLayout]}
+                    components={components}
+                >
+                    {rewriteMarkdownImagesForRender(textBefore)}
                 </ReactMarkdown>
             );
         }
@@ -42,8 +68,12 @@ export function parseShortcodes(
     const textAfter = markdown.slice(lastIndex);
     if (textAfter.trim()) {
         parts.push(
-            <ReactMarkdown key={`md-${keyCounter++}`} remarkPlugins={[remarkGfm]}>
-                {textAfter}
+            <ReactMarkdown
+                key={`md-${keyCounter++}`}
+                remarkPlugins={[remarkGfm, remarkPostImageLayout]}
+                components={components}
+            >
+                {rewriteMarkdownImagesForRender(textAfter)}
             </ReactMarkdown>
         );
     }

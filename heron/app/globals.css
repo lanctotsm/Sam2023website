@@ -330,7 +330,13 @@
   }
 
   .markdown-body img {
+    display: block;
     border-radius: 0.75rem;
+  }
+
+  .markdown-body img[data-layout="inline"] {
+    display: inline;
+    vertical-align: middle;
   }
 
   .markdown-body table {
