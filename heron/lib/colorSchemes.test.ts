@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import {
+    COLOR_SCHEME_IDS,
+    COLOR_SCHEMES,
+    DEFAULT_COLOR_SCHEME_ID,
+    buildColorSchemeCss,
+    parseColorSchemeId,
+} from "./colorSchemes";
+
+const HEX = /^#[0-9a-fA-F]{6}$/;
+
+describe("parseColorSchemeId", () => {
+    it("returns desert when the value is missing or unknown", () => {
+        expect(parseColorSchemeId(null)).toBe(DEFAULT_COLOR_SCHEME_ID);
+        expect(parseColorSchemeId("")).toBe("desert");
+        expect(parseColorSchemeId("neon")).toBe("desert");
+        expect(parseColorSchemeId(" ocean ")).toBe("ocean");
+    });
+});
+
+describe("COLOR_SCHEMES", () => {
+    it("defines a complete hex palette for every standard template", () => {
+        for (const id of COLOR_SCHEME_IDS) {
+            const tokens = COLOR_SCHEMES[id].tokens;
+            for (const value of Object.values(tokens)) {
+                expect(value).toMatch(HEX);
+            }
+        }
+    });
+});
+
+describe("buildColorSchemeCss", () => {
+    it("scopes token overrides to the scheme id", () => {
+        const css = buildColorSchemeCss("ocean");
+        expect(css).toContain('html:root[data-color-scheme="ocean"]');
+        expect(css).toContain(`--color-chestnut: ${COLOR_SCHEMES.ocean.tokens.chestnut};`);
+        expect(css).toContain(`--color-canvas: ${COLOR_SCHEMES.ocean.tokens.canvas};`);
+        expect(css).not.toContain("neon");
+    });
+});

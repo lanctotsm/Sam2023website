@@ -5,8 +5,10 @@ import NavStyleProvider from "@/components/NavStyleProvider";
 import Footer from "@/components/Footer";
 import Providers from "@/app/providers";
 import TrafficBeacon from "@/components/TrafficBeacon";
+import ColorSchemeProvider, { getActiveColorSchemeId } from "@/components/ColorSchemeProvider";
 import { getSetting } from "@/services/settings";
 import { siteFontsClassName } from "@/lib/siteFonts";
+import { getColorScheme } from "@/lib/colorSchemes";
 import { DEFAULT_SITE_TITLE, SITE_DESCRIPTION, SITE_NAME, SOCIAL_IMAGE, siteUrl } from "@/lib/site-metadata";
 
 // @next-codemod-ignore Cache Components adoption: this segment temporarily allows blocking.
@@ -54,16 +56,19 @@ export async function generateMetadata() {
   };
 }
 
-export const viewport = {
-  width: "device-width",
-  initialScale: 1,
-  // Required for env(safe-area-inset-*) to resolve on notched devices
-  viewportFit: "cover" as const,
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f7f0e4" },
-    { media: "(prefers-color-scheme: dark)", color: "#171513" }
-  ]
-};
+export async function generateViewport() {
+  const scheme = getColorScheme(await getActiveColorSchemeId());
+  return {
+    width: "device-width",
+    initialScale: 1,
+    // Required for env(safe-area-inset-*) to resolve on notched devices
+    viewportFit: "cover" as const,
+    themeColor: [
+      { media: "(prefers-color-scheme: light)", color: scheme.tokens.canvas },
+      { media: "(prefers-color-scheme: dark)", color: scheme.tokens.darkCanvas }
+    ]
+  };
+}
 
 const themeScript = `
 (function() {
@@ -74,10 +79,12 @@ const themeScript = `
 })();
 `;
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const colorSchemeId = await getActiveColorSchemeId();
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" data-color-scheme={colorSchemeId} suppressHydrationWarning>
       <head>
+        <ColorSchemeProvider />
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <link
           rel="alternate"

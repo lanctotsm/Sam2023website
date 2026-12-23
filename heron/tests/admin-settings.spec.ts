@@ -42,6 +42,36 @@ test.describe("Admin settings UI", () => {
         }
     });
 
+    test("color scheme template restyles the public site", async ({ page }) => {
+        const original = await page.request.get("/api/settings?key=color_scheme");
+        expect(original.ok()).toBeTruthy();
+        const { value } = await original.json();
+
+        try {
+            await page.locator("#settings-color-scheme-ocean").click();
+            await expect(page.locator("html")).toHaveAttribute("data-color-scheme", "ocean");
+
+            const saved = page.waitForResponse(
+                (response) => response.url().includes("/api/settings") && response.request().method() === "PUT"
+            );
+            await page.locator("#settings-save-btn").click();
+            expect((await saved).ok()).toBeTruthy();
+            await expect(page.getByText(/Settings saved at/)).toBeVisible();
+
+            await page.goto("/");
+            await expect(page.locator("html")).toHaveAttribute("data-color-scheme", "ocean");
+            const canvas = await page.evaluate(() =>
+                getComputedStyle(document.documentElement).getPropertyValue("--color-canvas").trim()
+            );
+            expect(canvas.toLowerCase()).toBe("#f0f9ff");
+        } finally {
+            const restored = await page.request.put("/api/settings", {
+                data: { key: "color_scheme", value: value || "desert" }
+            });
+            expect(restored.ok()).toBeTruthy();
+        }
+    });
+
     test("page styles tab saves heading font without error", async ({ page }) => {
         await page.locator("#settings-tab-styles").click();
         await expect(page.getByRole("heading", { name: "Page Styles" })).toBeVisible();

@@ -22,7 +22,7 @@ export default async function AdminDashboardPage() {
   return (
     <div className="grid gap-4">
       <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-4">
-        <div className="rounded-xl border border-desert-tan-dark bg-surface p-4 text-center shadow-[0_2px_8px_rgba(72,9,3,0.08)] dark:border-dark-muted dark:bg-dark-surface">
+        <div className="rounded-xl border border-desert-tan-dark bg-surface p-4 text-center shadow-[var(--shadow-card)] dark:border-dark-muted dark:bg-dark-surface">
           <h3 className="mb-2 text-sm uppercase tracking-wide text-olive-dark dark:text-dark-muted">Posts</h3>
           <p className="mb-1 text-4xl font-bold text-chestnut dark:text-dark-text">{counts.posts}</p>
           <p className="mb-3 text-sm text-olive dark:text-dark-muted">
@@ -32,7 +32,7 @@ export default async function AdminDashboardPage() {
             Manage posts →
           </Link>
         </div>
-        <div className="rounded-xl border border-desert-tan-dark bg-surface p-4 text-center shadow-[0_2px_8px_rgba(72,9,3,0.08)] dark:border-dark-muted dark:bg-dark-surface">
+        <div className="rounded-xl border border-desert-tan-dark bg-surface p-4 text-center shadow-[var(--shadow-card)] dark:border-dark-muted dark:bg-dark-surface">
           <h3 className="mb-2 text-sm uppercase tracking-wide text-olive-dark dark:text-dark-muted">Albums</h3>
           <p className="mb-1 text-4xl font-bold text-chestnut dark:text-dark-text">{counts.albums}</p>
           <p className="mb-3 text-sm text-olive dark:text-dark-muted">
@@ -42,7 +42,7 @@ export default async function AdminDashboardPage() {
             Manage albums →
           </Link>
         </div>
-        <div className="rounded-xl border border-desert-tan-dark bg-surface p-4 text-center shadow-[0_2px_8px_rgba(72,9,3,0.08)] dark:border-dark-muted dark:bg-dark-surface">
+        <div className="rounded-xl border border-desert-tan-dark bg-surface p-4 text-center shadow-[var(--shadow-card)] dark:border-dark-muted dark:bg-dark-surface">
           <h3 className="mb-2 text-sm uppercase tracking-wide text-olive-dark dark:text-dark-muted">Images</h3>
           <p className="mb-1 text-4xl font-bold text-chestnut dark:text-dark-text">{counts.images}</p>
           <p className="mb-3 text-sm text-olive dark:text-dark-muted">
@@ -54,7 +54,7 @@ export default async function AdminDashboardPage() {
         </div>
       </div>
 
-      <section className="rounded-xl border border-desert-tan-dark bg-surface p-4 shadow-[0_2px_8px_rgba(72,9,3,0.08)] dark:border-dark-muted dark:bg-dark-surface">
+      <section className="rounded-xl border border-desert-tan-dark bg-surface p-4 shadow-[var(--shadow-card)] dark:border-dark-muted dark:bg-dark-surface">
         <h2 className="text-chestnut dark:text-dark-text">Recent Posts</h2>
         {recentPosts.length === 0 ? (
           <p className="mt-2 text-olive dark:text-dark-muted">No posts yet.</p>

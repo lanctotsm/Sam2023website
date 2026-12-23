@@ -81,7 +81,7 @@ function StatCard({
   summedDays?: boolean;
 }) {
   return (
-    <div className="rounded-xl border border-desert-tan-dark bg-surface p-4 text-center shadow-[0_2px_8px_rgba(72,9,3,0.08)] dark:border-dark-muted dark:bg-dark-surface">
+    <div className="rounded-xl border border-desert-tan-dark bg-surface p-4 text-center shadow-[var(--shadow-card)] dark:border-dark-muted dark:bg-dark-surface">
       <h3 className="mb-2 text-sm uppercase tracking-wide text-olive-dark dark:text-dark-muted">{label}</h3>
       <p className="mb-1 text-4xl font-bold text-chestnut dark:text-dark-text">{views}</p>
       <p className="m-0 text-sm text-olive dark:text-dark-muted">
