@@ -43,6 +43,11 @@ export type HomeSection = {
 export type FrontPageSettings = {
     sections: HomeSection[];
     sectionOrder: string[];
+    /**
+     * Set after the homepage feed has been added once. A later deletion stays
+     * deleted instead of being treated as an unmigrated homepage.
+     */
+    recentChangesInitialized?: boolean;
 };
 
 function newSectionId(): string {
@@ -193,7 +198,11 @@ function buildDefaultSections(): HomeSection[] {
 
 export function createDefaultFrontPageConfig(): FrontPageSettings {
     const sections = buildDefaultSections();
-    return { sections, sectionOrder: sections.map((s) => s.id) };
+    return {
+        sections,
+        sectionOrder: sections.map((s) => s.id),
+        recentChangesInitialized: true,
+    };
 }
 
 export const defaultFrontPage = createDefaultFrontPageConfig();
@@ -272,10 +281,11 @@ function insertRecentChangesIntoOrder(sectionOrder: string[], sections: HomeSect
 
 function ensureRecentChangesSection(
     sections: HomeSection[],
-    sectionOrder: string[]
-): { sections: HomeSection[]; sectionOrder: string[] } {
-    if (sections.some((section) => section.templateId === "recent-changes")) {
-        return { sections, sectionOrder };
+    sectionOrder: string[],
+    initialized: boolean
+): FrontPageSettings {
+    if (initialized || sections.some((section) => section.templateId === "recent-changes")) {
+        return { sections, sectionOrder, recentChangesInitialized: true };
     }
     const section = createDefaultRecentChangesSection();
     const nextSections = sections.some((existing) => existing.id === section.id)
@@ -285,6 +295,7 @@ function ensureRecentChangesSection(
     return {
         sections: nextSections,
         sectionOrder: insertRecentChangesIntoOrder(sectionOrder, nextSections, inserted.id),
+        recentChangesInitialized: true,
     };
 }
 
@@ -299,7 +310,7 @@ function sanitizeSectionOrder(value: unknown, sectionIds: Set<string>): string[]
             order.push(id);
         }
     }
-    return order.length > 0 ? order : [...defaultOrder];
+    return order;
 }
 
 export function parseFrontPageConfig(raw: string | null): FrontPageSettings {
@@ -313,7 +324,11 @@ export function parseFrontPageConfig(raw: string | null): FrontPageSettings {
         const sanitizedSections = sanitizeSections(root.sections);
         const sanitizedIds = new Set(sanitizedSections.map((s) => s.id));
         const sanitizedOrder = sanitizeSectionOrder(root.sectionOrder, sanitizedIds);
-        return ensureRecentChangesSection(sanitizedSections, sanitizedOrder);
+        return ensureRecentChangesSection(
+            sanitizedSections,
+            sanitizedOrder,
+            root.recentChangesInitialized === true
+        );
     } catch {
         return createDefaultFrontPageConfig();
     }

@@ -153,6 +153,32 @@ describe("parseFrontPageConfig recent changes", () => {
         expect(result.sectionOrder).not.toContain(DEFAULT_RECENT_CHANGES_SECTION_ID);
     });
 
+    it("keeps a deleted What's new section deleted after it has been initialized", () => {
+        const config = createDefaultFrontPageConfig();
+        const withoutFeed = {
+            sections: config.sections.filter((section) => section.templateId !== "recent-changes"),
+            sectionOrder: config.sectionOrder.filter((id) => id !== DEFAULT_RECENT_CHANGES_SECTION_ID),
+            recentChangesInitialized: true,
+        };
+        const result = parseFrontPageConfig(JSON.stringify(withoutFeed));
+        expect(result.sections.some((section) => section.templateId === "recent-changes")).toBe(false);
+        expect(result.sectionOrder).not.toContain(DEFAULT_RECENT_CHANGES_SECTION_ID);
+        expect(result.recentChangesInitialized).toBe(true);
+    });
+
+    it("preserves an explicitly empty section order", () => {
+        const config = createDefaultFrontPageConfig();
+        const result = parseFrontPageConfig(
+            JSON.stringify({
+                sections: config.sections,
+                sectionOrder: [],
+                recentChangesInitialized: true,
+            })
+        );
+        expect(result.sectionOrder).toEqual([]);
+        expect(result.sections.some((section) => section.templateId === "recent-changes")).toBe(true);
+    });
+
     it("clamps the item limit and ignores invalid values", () => {
         const result = parseFrontPageConfig(
             JSON.stringify({

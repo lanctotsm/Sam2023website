@@ -92,4 +92,32 @@ describe("buildRecentChangesFeed", () => {
         const feed = buildRecentChangesFeed(posts.slice(0, 1), albums.slice(0, 1), 6);
         expect(feed).toHaveLength(2);
     });
+
+    it("encodes post and album slugs as single URL path segments", () => {
+        const feed = buildRecentChangesFeed(
+            [
+                {
+                    id: 4,
+                    title: "Hash post",
+                    slug: "trip#1",
+                    summary: "",
+                    published_at: "2026-12-22T00:00:00.000Z",
+                    created_at: "2026-12-22T00:00:00.000Z",
+                },
+            ],
+            [
+                {
+                    id: 12,
+                    title: "Hash album",
+                    slug: "trip#1",
+                    description: "",
+                    created_at: "2026-12-21T00:00:00.000Z",
+                    cover_image_s3_key: null,
+                    photo_count: 0,
+                },
+            ]
+        );
+        expect(feed.find((item) => item.kind === "post")?.href).toBe("/posts/trip%231");
+        expect(feed.find((item) => item.kind === "album")?.href).toBe("/albums/trip%231");
+    });
 });
