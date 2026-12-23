@@ -96,12 +96,13 @@ export default function Navigation() {
         <button
           type="button"
           onClick={() => setMobileOpen(!mobileOpen)}
-          className="tap-target flex-col gap-1.5 rounded md:hidden"
+          className="tap-target shrink-0 flex-col gap-1.5 rounded md:hidden"
           aria-label={mobileOpen ? "Close menu" : "Open menu"}
           aria-expanded={mobileOpen}
         >
+          {/* Bars are 2px tall with a 6px gap, so each outer bar must travel 8px to meet in the center. */}
           <span
-            className={`block h-0.5 w-5 bg-desert-tan transition-transform ${mobileOpen ? "translate-y-1 rotate-45" : ""
+            className={`block h-0.5 w-5 bg-desert-tan transition-transform ${mobileOpen ? "translate-y-2 rotate-45" : ""
               }`}
           />
           <span
@@ -109,7 +110,7 @@ export default function Navigation() {
               }`}
           />
           <span
-            className={`block h-0.5 w-5 bg-desert-tan transition-transform ${mobileOpen ? "-translate-y-1 -rotate-45" : ""
+            className={`block h-0.5 w-5 bg-desert-tan transition-transform ${mobileOpen ? "-translate-y-2 -rotate-45" : ""
               }`}
           />
         </button>
