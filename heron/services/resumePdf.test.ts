@@ -40,7 +40,7 @@ function execFails(error: Error) {
 }
 
 function sampleDoc() {
-    const doc = sanitizeResumeDocument({ basics: { name: "Sam Lanctot" } });
+    const doc = sanitizeResumeDocument({ basics: { name: "Alex Rivera" } });
     doc.meta.lastModified = "2026-08-15T00:00:00.000Z";
     return doc;
 }
@@ -81,13 +81,13 @@ describe("services/resumePdf", () => {
 
         expect(putObject).toHaveBeenCalledWith(
             expect.objectContaining({
-                key: `resume/sam-lanctot-resume-${hash}.pdf`,
+                key: `resume/alex-rivera-resume-${hash}.pdf`,
                 contentType: "application/pdf"
             })
         );
         expect(result.status).toBe("ok");
         if (result.status !== "ok") throw new Error("expected ok");
-        expect(result.url).toBe(`https://cdn.example.com/cms/resume/sam-lanctot-resume-${hash}.pdf`);
+        expect(result.url).toBe(`https://cdn.example.com/cms/resume/alex-rivera-resume-${hash}.pdf`);
 
         const [key, value] = vi.mocked(updateSetting).mock.calls[0];
         expect(key).toBe(RESUME_PDF_SETTING_KEY);

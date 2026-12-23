@@ -30,6 +30,8 @@ function jsonNoStore(body: unknown, status = 200) {
 
 const ALLOWED_SETTING_KEYS = new Set([
     "site_title",
+    "site_name",
+    "site_description",
     "footer_text",
     "front_page",
     "posts_page",

@@ -371,7 +371,7 @@ their empty states and "+ Add" buttons regardless.
 ## Exports
 
 **JSON.** `GET /api/resume/export` passes the stored document through `toJsonResume()` and returns
-it with `Content-Disposition: attachment; filename="samuel-lanctot-resume.json"`, following the
+it with `Content-Disposition: attachment; filename="<name>-resume.json"`, following the
 `feed.xml` precedent for non-HTML responses.
 
 `toJsonResume()` drops empty optional fields so the output is clean rather than littered with `""`.

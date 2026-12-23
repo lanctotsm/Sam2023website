@@ -1,11 +1,14 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { SITE_NAME } from "@/lib/site-metadata";
+import { getSiteIdentity } from "@/lib/siteIdentity";
 
-export const metadata: Metadata = {
-  title: `Page not found — ${SITE_NAME}`,
-  robots: { index: false }
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const identity = await getSiteIdentity();
+  return {
+    title: `Page not found — ${identity.name}`,
+    robots: { index: false }
+  };
+}
 
 const suggestedLinks = [
   { href: "/", label: "Home" },

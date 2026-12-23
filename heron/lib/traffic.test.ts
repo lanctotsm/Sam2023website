@@ -90,7 +90,7 @@ describe("traffic helpers", () => {
     expect(trafficBrowser("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Edg/120.0.0.0")).toBe("edge");
     expect(trafficBrowser("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/23.0 Chrome/115.0.0.0 Mobile Safari/537.36")).toBe("samsung");
     expect(trafficBrowser(null)).toBe("unknown");
-    expect(normalizeReferrerHost("https://www.google.com/search?q=sam", "samlanctot.com")).toBe("www.google.com");
-    expect(normalizeReferrerHost("https://samlanctot.com/posts", "samlanctot.com")).toBeNull();
+    expect(normalizeReferrerHost("https://www.google.com/search?q=sam", "example.com")).toBe("www.google.com");
+    expect(normalizeReferrerHost("https://example.com/posts", "example.com")).toBeNull();
   });
 });

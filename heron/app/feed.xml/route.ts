@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { connection } from "next/server";
 import { getCachedPublicPosts } from "@/services/public-content";
-import { DEFAULT_SITE_TITLE } from "@/lib/site-metadata";
+import { getSiteIdentity } from "@/lib/siteIdentity";
 
 const baseUrl =
   process.env.NEXTAUTH_URL?.trim() ||
@@ -22,11 +22,10 @@ function formatRfc822(dateStr: string): string {
   return d.toUTCString();
 }
 
-const siteTitle =
-  process.env.SITE_TITLE?.trim() || DEFAULT_SITE_TITLE;
-
 export async function GET() {
   await connection();
+  const identity = await getSiteIdentity();
+  const siteTitle = identity.title;
   const posts = await getCachedPublicPosts();
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>

@@ -6,11 +6,11 @@ import { createDefaultResume } from "./defaults";
 function sampleDoc() {
     return sanitizeResumeDocument({
         basics: {
-            name: "Sam Lanctot",
+            name: "Alex Rivera",
             label: "Senior Software Engineer",
             email: "sam@example.com",
             phone: "",
-            url: "https://samlanctot.com",
+            url: "https://example.com",
             summary: "Builds things.",
             location: { city: "Chevy Chase", region: "MD" },
             profiles: [{ id: "p1", network: "GitHub", username: "sam", url: "https://github.com/sam" }]
@@ -39,7 +39,7 @@ describe("lib/resume/jsonResume", () => {
         expect(out.basics.phone).toBeUndefined();
         expect(out.work[0].location).toBeUndefined();
         expect(out.work[0].url).toBeUndefined();
-        expect(out.basics.name).toBe("Sam Lanctot");
+        expect(out.basics.name).toBe("Alex Rivera");
     });
 
     it("omits an empty endDate so the export stays JSON Resume date-format valid", () => {
@@ -71,10 +71,10 @@ describe("lib/resume/jsonResume", () => {
     });
 
     it("stamps meta.canonical when provided and keeps schema version", () => {
-        const out = toJsonResume(sampleDoc(), { canonical: "https://samlanctot.com/resume" }) as {
+        const out = toJsonResume(sampleDoc(), { canonical: "https://example.com/resume" }) as {
             meta: Record<string, unknown>;
         };
-        expect(out.meta.canonical).toBe("https://samlanctot.com/resume");
+        expect(out.meta.canonical).toBe("https://example.com/resume");
         expect(out.meta.version).toBe("v1.0.0");
     });
 

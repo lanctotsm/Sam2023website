@@ -7,7 +7,8 @@ import { getResume } from "@/services/resume";
 import { toPersonJsonLd } from "@/lib/resume/jsonLd";
 import { RESUME_PUBLISH_EMAIL_SETTING, resumeEmailIsPublic, resumeForPublic } from "@/lib/resume/publish-email";
 import { getSetting } from "@/services/settings";
-import { publicPageMetadata, siteUrl } from "@/lib/site-metadata";
+import { siteUrl } from "@/lib/site-metadata";
+import { publicPageMetadataForSite } from "@/lib/siteIdentity";
 
 const baseUrl = siteUrl();
 
@@ -20,7 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
         (doc.basics.label && doc.basics.name
             ? `${doc.basics.name}, ${doc.basics.label}`
             : "Resume");
-    return publicPageMetadata({ title, description, path: "/resume", type: "profile" });
+    return publicPageMetadataForSite({ title, description, path: "/resume", type: "profile" });
 }
 
 export default function ResumePage() {

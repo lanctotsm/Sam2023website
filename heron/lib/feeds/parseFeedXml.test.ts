@@ -28,10 +28,10 @@ const ATOM_FEED = `<?xml version="1.0" encoding="utf-8"?>
 const LETTERBOXD_SHAPED = `<?xml version="1.0"?>
 <rss version="2.0">
   <channel>
-    <title>Letterboxd - samlanctot</title>
+    <title>Letterboxd - exampleuser</title>
     <item>
       <title>The Brutalist (2024) ★★★★</title>
-      <link>https://letterboxd.com/samlanctot/film/the-brutalist/</link>
+      <link>https://letterboxd.com/exampleuser/film/the-brutalist/</link>
       <pubDate>Sun, 12 Jun 2026 18:00:00 +0000</pubDate>
       <description><![CDATA[<p><img src="https://a.ltrbxd.com/resized/poster.jpg"/></p><p>Stunning epic.</p>]]></description>
     </item>
