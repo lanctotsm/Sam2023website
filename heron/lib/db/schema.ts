@@ -114,6 +114,28 @@ export const postInlineImages = sqliteTable(
   })
 );
 
+export const postMetrics = sqliteTable("post_metrics", {
+  postId: integer("post_id")
+    .primaryKey()
+    .references(() => posts.id, { onDelete: "cascade" }),
+  views: integer("views").notNull().default(0),
+  readSeconds: integer("read_seconds").notNull().default(0)
+});
+
+export const albumMetrics = sqliteTable("album_metrics", {
+  albumId: integer("album_id")
+    .primaryKey()
+    .references(() => albums.id, { onDelete: "cascade" }),
+  views: integer("views").notNull().default(0)
+});
+
+export const imageMetrics = sqliteTable("image_metrics", {
+  imageId: integer("image_id")
+    .primaryKey()
+    .references(() => images.id, { onDelete: "cascade" }),
+  views: integer("views").notNull().default(0)
+});
+
 export const adminUsers = sqliteTable(
   "admin_users",
   {

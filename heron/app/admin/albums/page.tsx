@@ -6,7 +6,9 @@ import { toast } from "sonner";
 import { useDialog } from "@/components/ui/DialogProvider";
 import type { Album } from "@/lib/api";
 import { apiFetch, createAlbum } from "@/lib/api";
+import { formatViews } from "@/lib/content-metrics";
 import { slugify } from "@/lib/slug";
+import { useContentMetrics } from "@/lib/use-content-metrics";
 import {
   adminCardClass as cardClass,
   adminInputClass as inputClass,
@@ -21,6 +23,7 @@ const emptyAlbum = {
 
 export default function AdminAlbumsPage() {
   const { confirm } = useDialog();
+  const metrics = useContentMetrics();
   const [albums, setAlbums] = useState<Album[]>([]);
   const [form, setForm] = useState(emptyAlbum);
   const [loading, setLoading] = useState(false);
@@ -171,7 +174,10 @@ export default function AdminAlbumsPage() {
                 <div className="min-w-0 flex-1">
                   <h3 className="m-0 text-chestnut dark:text-dark-text">{album.title}</h3>
                   <p className="text-chestnut-dark dark:text-dark-text">{album.description || "No description"}</p>
-                  <p className="text-olive text-sm dark:text-dark-muted">/{album.slug}</p>
+                  <p className="text-olive text-sm dark:text-dark-muted">
+                    /{album.slug}
+                    {metrics && ` · ${formatViews(metrics.albums[album.id]?.views ?? 0)}`}
+                  </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <Link href={`/albums/${album.slug}`}>

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
+import PostReadTracker from "@/components/posts/PostReadTracker";
 import { renderWithShortcodes } from "@/lib/shortcodes";
 import { formatPostDate } from "@/lib/format-post-date";
 import { POST_SEO_META_KEY_SET } from "@/lib/post-seo";
@@ -67,6 +68,7 @@ export default async function PostDetailPage({ params }: PageProps) {
 
   return (
     <article className="mx-auto grid w-full max-w-3xl gap-6">
+      <PostReadTracker postId={post.id} />
       <Link
         href="/posts"
         className="inline-flex items-center gap-1.5 text-sm font-medium text-copper transition-colors hover:text-chestnut dark:text-caramel-light dark:hover:text-desert-tan"

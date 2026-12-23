@@ -69,7 +69,7 @@ export default function ClientAlbumEmbed({ slug }: ClientAlbumEmbedProps) {
             <h3 className="text-xl font-semibold text-chestnut dark:text-dark-text mb-4">
                 {album.title}
             </h3>
-            <AlbumViewer images={images} />
+            <AlbumViewer images={images} trackViews={false} />
         </div>
     );
 }

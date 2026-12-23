@@ -14,6 +14,7 @@ import {
   adminLabelClass as labelClass
 } from "@/lib/admin-ui";
 import { buildImageUrl } from "@/lib/images";
+import { useContentMetrics } from "@/lib/use-content-metrics";
 import { MAX_UPLOAD_FILES } from "@/lib/upload-limits";
 import AlbumSelectModal from "@/components/AlbumSelectModal";
 import MarkdownPreview from "@/components/MarkdownPreview";
@@ -48,6 +49,7 @@ function fromDateTimeLocal(localString?: string) {
 
 export default function AdminPostsPage() {
   const searchParams = useSearchParams();
+  const metrics = useContentMetrics();
   const [posts, setPosts] = useState<Post[]>([]);
   const [form, setForm] = useState(emptyPost);
   const [ownedImageIds, setOwnedImageIds] = useState<number[] | null>([]);
@@ -455,6 +457,7 @@ export default function AdminPostsPage() {
 
       <AdminPostsList
         posts={posts}
+        metrics={metrics?.posts ?? null}
         editingId={editingId}
         loadingEdit={loadingEdit}
         cardClass={cardClass}

@@ -4,12 +4,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import JustifiedGallery from "@/components/gallery/JustifiedGallery";
 import Lightbox from "@/components/gallery/Lightbox";
 import type { Image as AlbumImage } from "@/lib/api";
+import { sendImageView } from "@/lib/content-metrics-client";
 
 interface AlbumViewerProps {
     images: AlbumImage[];
+    /** Off for the admin preview, so editing a post does not count as a view. */
+    trackViews?: boolean;
 }
 
 const PHOTO_PARAM = "photo";
+/** Skips photos that are only passed over with the arrow keys. */
+const VIEW_DWELL_MS = 1000;
 
 function photoUrl(imageId: number | null) {
     const url = new URL(window.location.href);
@@ -40,7 +45,7 @@ function withViewTransition(update: () => void) {
     update();
 }
 
-export default function AlbumViewer({ images }: AlbumViewerProps) {
+export default function AlbumViewer({ images, trackViews = true }: AlbumViewerProps) {
     const [openIndex, setOpenIndex] = useState<number | null>(null);
     // The thumbnail that acts as the morph source. Only one element may carry
     // the view-transition-name per snapshot, so the gallery holds it while
@@ -56,6 +61,19 @@ export default function AlbumViewer({ images }: AlbumViewerProps) {
         // Intentionally only on mount: later changes are driven by user actions.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
+
+    // Counted once per page load, so a looping slideshow does not inflate views.
+    const viewedIds = useRef(new Set<number>());
+    const openImageId = openIndex === null ? null : (images[openIndex]?.id ?? null);
+
+    useEffect(() => {
+        if (!trackViews || openImageId === null || viewedIds.current.has(openImageId)) return;
+        const timer = window.setTimeout(() => {
+            viewedIds.current.add(openImageId);
+            sendImageView(openImageId);
+        }, VIEW_DWELL_MS);
+        return () => window.clearTimeout(timer);
+    }, [openImageId, trackViews]);
 
     // True while we own a pushed history entry that Back should consume.
     const pushedEntry = useRef(false);
