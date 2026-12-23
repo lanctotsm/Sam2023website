@@ -9,6 +9,7 @@ import {
     createDefaultFrontPageConfig,
     createTextBlockSection,
     findSection,
+    DEFAULT_RECENT_CHANGES_SECTION_ID,
 } from "./frontPageDefaults";
 
 describe("parsePageStyles", () => {
@@ -116,6 +117,61 @@ describe("defaultFrontPage", () => {
         const json = JSON.stringify(defaultFrontPage);
         expect(json).not.toContain("mailto:");
         expect(json).not.toContain("@");
+    });
+
+    it("places the recent changes feed after the top banner", () => {
+        expect(defaultFrontPage.sections[1]?.templateId).toBe("recent-changes");
+        expect(defaultFrontPage.sectionOrder[1]).toBe(DEFAULT_RECENT_CHANGES_SECTION_ID);
+    });
+});
+
+describe("parseFrontPageConfig recent changes", () => {
+    it("injects the feed into a saved homepage that does not have it yet", () => {
+        const config = createDefaultFrontPageConfig();
+        const withoutFeed = {
+            sections: config.sections.filter((section) => section.templateId !== "recent-changes"),
+            sectionOrder: config.sectionOrder.filter((id) => id !== DEFAULT_RECENT_CHANGES_SECTION_ID),
+        };
+        const result = parseFrontPageConfig(JSON.stringify(withoutFeed));
+        const feed = result.sections.find((section) => section.templateId === "recent-changes");
+        expect(feed).toBeDefined();
+        expect(result.sectionOrder[0]).toBe(withoutFeed.sectionOrder[0]);
+        expect(result.sectionOrder[1]).toBe(feed!.id);
+        if (feed?.templateId === "recent-changes") {
+            expect(feed.data.limit).toBe(6);
+        }
+    });
+
+    it("keeps a hidden recent changes section off the page", () => {
+        const config = createDefaultFrontPageConfig();
+        const hiddenOrder = config.sectionOrder.filter((id) => id !== DEFAULT_RECENT_CHANGES_SECTION_ID);
+        const result = parseFrontPageConfig(
+            JSON.stringify({ sections: config.sections, sectionOrder: hiddenOrder })
+        );
+        expect(result.sections.some((section) => section.templateId === "recent-changes")).toBe(true);
+        expect(result.sectionOrder).not.toContain(DEFAULT_RECENT_CHANGES_SECTION_ID);
+    });
+
+    it("clamps the item limit and ignores invalid values", () => {
+        const result = parseFrontPageConfig(
+            JSON.stringify({
+                sections: [
+                    {
+                        id: "feed",
+                        templateId: "recent-changes",
+                        label: "Recent changes",
+                        data: { heading: "Latest", limit: 99 },
+                    },
+                ],
+                sectionOrder: ["feed"],
+            })
+        );
+        const feed = findSection(result, "feed");
+        expect(feed?.templateId).toBe("recent-changes");
+        if (feed?.templateId === "recent-changes") {
+            expect(feed.data.heading).toBe("Latest");
+            expect(feed.data.limit).toBe(20);
+        }
     });
 });
 

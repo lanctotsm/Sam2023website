@@ -8,6 +8,7 @@ import {
     type HomeSectionTemplateData,
     type HomeSectionTemplateId,
 } from "./homeSectionTemplates";
+import { DEFAULT_RECENT_CHANGES_LIMIT } from "./homeSectionTemplates/types";
 
 export type { HomeSectionTemplateId, HomeSectionTemplateData } from "./homeSectionTemplates";
 export type {
@@ -16,9 +17,16 @@ export type {
     CardGridSectionData,
     TagListSectionData,
     ContactSectionData,
+    RecentChangesSectionData,
     CardItem,
     TagItem,
     ContactLink,
+} from "./homeSectionTemplates/types";
+
+export {
+    DEFAULT_RECENT_CHANGES_LIMIT,
+    MIN_RECENT_CHANGES_LIMIT,
+    MAX_RECENT_CHANGES_LIMIT,
 } from "./homeSectionTemplates/types";
 
 export { HOME_SECTION_TEMPLATE_IDS, HOME_SECTION_TEMPLATE_DEFS } from "./homeSectionTemplates";
@@ -44,12 +52,27 @@ function newSectionId(): string {
     return `s${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
+export const DEFAULT_RECENT_CHANGES_SECTION_ID = "8f3e2c1a-4b5d-4e7f-8a9b-0c1d2e3f4a07";
+
 export function getSectionDisplayLabel(section: HomeSection): string {
-    if (section.templateId === "text-block") {
+    if (section.templateId === "text-block" || section.templateId === "recent-changes") {
         const heading = (section.data as { heading?: string }).heading?.trim();
         if (heading) return heading;
     }
     return section.label.trim() || getTemplateLabel(section.templateId);
+}
+
+export function createDefaultRecentChangesSection(): HomeSection {
+    return {
+        id: DEFAULT_RECENT_CHANGES_SECTION_ID,
+        templateId: "recent-changes",
+        label: "Recent changes",
+        removable: true,
+        data: {
+            heading: "Recent changes",
+            limit: DEFAULT_RECENT_CHANGES_LIMIT,
+        },
+    };
 }
 
 export function findSection(config: FrontPageSettings, id: string): HomeSection | undefined {
@@ -73,6 +96,7 @@ function buildDefaultSections(): HomeSection[] {
                 gradientTo: "",
             },
         },
+        createDefaultRecentChangesSection(),
         {
             id: "8f3e2c1a-4b5d-4e7f-8a9b-0c1d2e3f4a02",
             templateId: "text-block",
@@ -235,6 +259,35 @@ function sanitizeSections(value: unknown): HomeSection[] {
     return sections.length > 0 ? sections : defaultFrontPage.sections.map((s) => structuredClone(s));
 }
 
+function insertRecentChangesIntoOrder(sectionOrder: string[], sections: HomeSection[], sectionId: string): string[] {
+    if (sectionOrder.includes(sectionId)) return sectionOrder;
+    const bannerIndex = sectionOrder.findIndex(
+        (id) => sections.find((section) => section.id === id)?.templateId === "banner"
+    );
+    const insertAt = bannerIndex >= 0 ? bannerIndex + 1 : 0;
+    const next = [...sectionOrder];
+    next.splice(insertAt, 0, sectionId);
+    return next;
+}
+
+function ensureRecentChangesSection(
+    sections: HomeSection[],
+    sectionOrder: string[]
+): { sections: HomeSection[]; sectionOrder: string[] } {
+    if (sections.some((section) => section.templateId === "recent-changes")) {
+        return { sections, sectionOrder };
+    }
+    const section = createDefaultRecentChangesSection();
+    const nextSections = sections.some((existing) => existing.id === section.id)
+        ? [...sections, { ...section, id: `${section.id}-feed` }]
+        : [...sections, section];
+    const inserted = nextSections[nextSections.length - 1];
+    return {
+        sections: nextSections,
+        sectionOrder: insertRecentChangesIntoOrder(sectionOrder, nextSections, inserted.id),
+    };
+}
+
 function sanitizeSectionOrder(value: unknown, sectionIds: Set<string>): string[] {
     const defaultOrder = defaultFrontPage.sectionOrder;
     if (!Array.isArray(value)) return [...defaultOrder];
@@ -257,10 +310,10 @@ export function parseFrontPageConfig(raw: string | null): FrontPageSettings {
         if (!Array.isArray(root.sections)) {
             return createDefaultFrontPageConfig();
         }
-        const sections = sanitizeSections(root.sections);
-        const sectionIds = new Set(sections.map((s) => s.id));
-        const sectionOrder = sanitizeSectionOrder(root.sectionOrder, sectionIds);
-        return { sections, sectionOrder };
+        const sanitizedSections = sanitizeSections(root.sections);
+        const sanitizedIds = new Set(sanitizedSections.map((s) => s.id));
+        const sanitizedOrder = sanitizeSectionOrder(root.sectionOrder, sanitizedIds);
+        return ensureRecentChangesSection(sanitizedSections, sanitizedOrder);
     } catch {
         return createDefaultFrontPageConfig();
     }

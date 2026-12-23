@@ -15,6 +15,7 @@ describe("public home section rendering", () => {
     it("renders the default sections and icons without an editor UI", () => {
         const html = render(parseFrontPageConfig(null));
         expect(html).toContain("Samuel Lanctot");
+        expect(html).toContain("Recent changes");
         expect(html).toContain("About Me");
         expect(html).toContain("What I Do");
         expect(html).toContain("Beyond the Screen");
@@ -24,6 +25,61 @@ describe("public home section rendering", () => {
         expect(html).not.toContain("Pick icon");
         expect(html).not.toContain("mailto:");
         expect(html).not.toContain("@");
+    });
+
+    it("renders recent posts and albums without a date cutoff", () => {
+        const html = renderToStaticMarkup(
+            createElement(FrontPageContent, {
+                config: {
+                    sections: [
+                        {
+                            id: "feed",
+                            templateId: "recent-changes",
+                            label: "Recent changes",
+                            data: { heading: "Latest updates", limit: 2 },
+                        },
+                    ],
+                    sectionOrder: ["feed"],
+                },
+                recentItems: [
+                    {
+                        kind: "album",
+                        id: 11,
+                        title: "New album",
+                        href: "/albums/new-album",
+                        summary: "Just added",
+                        date: "2026-12-21T00:00:00.000Z",
+                        coverImageS3Key: null,
+                    },
+                    {
+                        kind: "post",
+                        id: 2,
+                        title: "Recent post",
+                        href: "/posts/recent-post",
+                        summary: "Went live this week",
+                        date: "2026-12-20T00:00:00.000Z",
+                        coverImageS3Key: null,
+                    },
+                    {
+                        kind: "post",
+                        id: 1,
+                        title: "Old post",
+                        href: "/posts/old-post",
+                        summary: "From years ago",
+                        date: "2019-04-01T00:00:00.000Z",
+                        coverImageS3Key: null,
+                    },
+                ],
+            })
+        );
+        expect(html).toContain("Latest updates");
+        expect(html).toContain("New album");
+        expect(html).toContain("Recent post");
+        expect(html).toContain("/albums/new-album");
+        expect(html).toContain("/posts/recent-post");
+        expect(html).not.toContain("Old post");
+        expect(html).toContain("Album");
+        expect(html).toContain("Post");
     });
 
     it("renders a contact form and drops saved email addresses", () => {
