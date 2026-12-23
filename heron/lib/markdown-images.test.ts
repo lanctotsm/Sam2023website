@@ -142,10 +142,24 @@ describe("image placement", () => {
     expect(detectMarkdownImagePlacement("Hello\n\n![A](https://cdn.example/a.jpg)\n\nWorld", 0)).toBe("block");
   });
 
-  it("moves a block image into the surrounding sentence", () => {
+  it("moves a block image onto the previous paragraph without merging the next one", () => {
     const markdown = "Hello\n\n![A](https://cdn.example/a.jpg)\n\nWorld";
     expect(setMarkdownImagePlacement(markdown, 0, "inline")).toBe(
-      "Hello ![A](https://cdn.example/a.jpg) World"
+      "Hello ![A](https://cdn.example/a.jpg)\n\nWorld"
+    );
+  });
+
+  it("puts a leading block image inline with the following paragraph", () => {
+    const markdown = "![A](https://cdn.example/a.jpg)\n\nWorld";
+    expect(setMarkdownImagePlacement(markdown, 0, "inline")).toBe(
+      "![A](https://cdn.example/a.jpg) World"
+    );
+  });
+
+  it("moves an inline image back onto its own line", () => {
+    const markdown = "Hello ![A](https://cdn.example/a.jpg)\n\nWorld";
+    expect(setMarkdownImagePlacement(markdown, 0, "block")).toBe(
+      "Hello\n\n![A](https://cdn.example/a.jpg)\n\nWorld"
     );
   });
 

@@ -355,7 +355,15 @@ export function setMarkdownImagePlacement(
     return `${trimmedBefore}${wrapBlockSnippet(trimmedBefore, image.raw, trimmedAfter)}${trimmedAfter}`;
   }
 
-  const inlineBefore = before.replace(/\n+$/, before.trim() ? " " : "");
-  const inlineAfter = after.replace(/^\n+/, after.trim() ? " " : "");
-  return `${inlineBefore}${image.raw}${inlineAfter}`;
+  // Attach the image to the previous paragraph when there is one, and keep the
+  // following paragraph separate. Collapsing both sides would merge the post.
+  const previous = before.replace(/\s+$/, "");
+  const following = after.replace(/^\s+/, "");
+  if (previous) {
+    const rest = following ? `\n\n${following}` : "";
+    const trailingNewline = following && after.endsWith("\n") ? "\n" : "";
+    return `${previous} ${image.raw}${rest}${trailingNewline}`;
+  }
+  if (following) return `${image.raw} ${following}`;
+  return image.raw;
 }

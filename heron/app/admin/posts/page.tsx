@@ -340,8 +340,7 @@ export default function AdminPostsPage() {
     setForm((prev) => ({
       ...prev,
       markdown: replaceMarkdownImage(prev.markdown, resizeImageIndex, {
-        url: image.url,
-        alt: image.alt
+        url: image.url
       })
     }));
     setOwnedImageIds((prev) => Array.from(new Set([...(prev || []), image.id])));
@@ -535,7 +534,7 @@ export default function AdminPostsPage() {
           />
           <div className="rounded-lg border border-desert-tan-dark bg-white px-3 py-2.5 dark:border-dark-muted dark:bg-dark-bg">
             <p className="mb-2 text-xs font-medium text-olive dark:text-dark-muted">Preview</p>
-            <div className="max-h-[280px] overflow-y-auto">
+            <div className="max-h-[32rem] overflow-y-auto">
               {form.markdown ? (
                 <MarkdownPreview
                   markdown={form.markdown}
@@ -548,7 +547,7 @@ export default function AdminPostsPage() {
           </div>
         </div>
         <p className="text-xs text-olive dark:text-dark-muted">
-          Images can be full width or resized. Choose Inline with text to place a smaller image beside nearby words. Click an image in the preview to change its size. Sized images are stored as markdown like <code>![alt](url =400)</code>.
+          Images can be full width or resized. Choose Inline with text to place a smaller image beside the previous paragraph. Click an image in the preview to change its size or replace the file. Sized images are stored as markdown like <code>![alt](url =400)</code>.
         </p>
 
         <div className="grid gap-4 md:grid-cols-2 mt-2">

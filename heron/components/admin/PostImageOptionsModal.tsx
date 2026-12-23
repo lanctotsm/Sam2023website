@@ -239,7 +239,7 @@ export default function PostImageOptionsModal({
                   <span>
                     Inline with text
                     <span className="block text-xs text-olive dark:text-dark-muted">
-                      Insert at the cursor so the image can sit beside nearby words.
+                      Place the image beside the previous paragraph, or beside nearby words.
                     </span>
                   </span>
                 </label>
