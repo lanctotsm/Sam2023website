@@ -21,14 +21,13 @@ import AdminPostsList from "@/components/admin/AdminPostsList";
 import MarkdownToolbar, { applyMarkdownFormat, getShortcutFormat } from "@/components/admin/MarkdownToolbar";
 import PostPublishControls from "@/components/admin/PostPublishControls";
 import {
-  inferPublishChoice,
+  inferPublishTiming,
   isLivePost,
-  isScheduledPost,
-  publishActionLabel,
   publishSuccessMessage,
   resolvePublishFields,
   toDateTimeLocal,
-  type PublishChoice
+  type PublishChoice,
+  type PublishTiming
 } from "@/lib/post-publish";
 
 const emptyPost = {
@@ -43,7 +42,7 @@ export default function AdminPostsPage() {
   const searchParams = useSearchParams();
   const [posts, setPosts] = useState<Post[]>([]);
   const [form, setForm] = useState(emptyPost);
-  const [publishChoice, setPublishChoice] = useState<PublishChoice>("draft");
+  const [publishTiming, setPublishTiming] = useState<PublishTiming>("now");
   const [scheduledLocal, setScheduledLocal] = useState("");
   const [existingStatus, setExistingStatus] = useState<string | null>(null);
   const [existingPublishedAt, setExistingPublishedAt] = useState<string | null>(null);
@@ -90,7 +89,7 @@ export default function AdminPostsPage() {
   const resetEditor = () => {
     setEditingId(null);
     setForm(emptyPost);
-    setPublishChoice("draft");
+    setPublishTiming("now");
     setScheduledLocal("");
     setExistingStatus(null);
     setExistingPublishedAt(null);
@@ -100,9 +99,9 @@ export default function AdminPostsPage() {
     setNewMetaValue("");
   };
 
-  const handleSubmit = async () => {
+  const savePost = async (choice: PublishChoice) => {
     const resolved = resolvePublishFields({
-      choice: publishChoice,
+      choice,
       scheduledLocal,
       existingStatus,
       existingPublishedAt
@@ -133,7 +132,7 @@ export default function AdminPostsPage() {
         const created = await createPost(payload);
         setPosts((prev) => [created, ...prev]);
       }
-      toast.success(publishSuccessMessage(publishChoice, resolved.publishedAt));
+      toast.success(publishSuccessMessage(choice, resolved.publishedAt));
       resetEditor();
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to save post";
@@ -149,7 +148,7 @@ export default function AdminPostsPage() {
     try {
       const fullPost = await apiFetch<Post>(`/posts/${post.id}`);
       setEditingId(fullPost.id);
-      const choice = inferPublishChoice(fullPost.status, fullPost.published_at);
+      const timing = inferPublishTiming(fullPost.status, fullPost.published_at);
       setForm({
         title: fullPost.title,
         slug: fullPost.slug,
@@ -157,8 +156,8 @@ export default function AdminPostsPage() {
         markdown: fullPost.markdown,
         metadata: fullPost.metadata || {}
       });
-      setPublishChoice(choice);
-      setScheduledLocal(choice === "future" ? toDateTimeLocal(fullPost.published_at) : "");
+      setPublishTiming(timing);
+      setScheduledLocal(timing === "future" ? toDateTimeLocal(fullPost.published_at) : "");
       setExistingStatus(fullPost.status);
       setExistingPublishedAt(fullPost.published_at || null);
       setOwnedImageIds(fullPost.inline_image_ids || []);
@@ -380,14 +379,53 @@ export default function AdminPostsPage() {
         </div>
 
         <PostPublishControls
-          choice={publishChoice}
+          timing={publishTiming}
           scheduledLocal={scheduledLocal}
           currentlyLive={isLivePost(existingStatus || "", existingPublishedAt)}
           existingPublishedAt={existingPublishedAt}
           disabled={loading}
-          onChoiceChange={setPublishChoice}
+          onTimingChange={setPublishTiming}
           onScheduledLocalChange={setScheduledLocal}
         />
+
+        {error && <p className="text-copper text-sm dark:text-copper-light">{error}</p>}
+        <div className="flex flex-wrap gap-3">
+          <button
+            type="button"
+            className="rounded-lg bg-chestnut px-4 py-2.5 text-desert-tan transition hover:bg-chestnut-dark disabled:opacity-60 dark:text-dark-text"
+            disabled={loading}
+            onClick={() => savePost(publishTiming)}
+          >
+            {loading ? "Saving..." : "Post"}
+          </button>
+          <button
+            type="button"
+            className="rounded-lg border border-chestnut bg-transparent px-4 py-2.5 text-chestnut transition hover:bg-chestnut/5 disabled:opacity-60 dark:border-dark-text dark:text-dark-text dark:hover:bg-dark-bg"
+            disabled={loading}
+            onClick={() => savePost("draft")}
+          >
+            Save as Draft
+          </button>
+          {editingId && existingStatus !== "archived" && (
+            <button
+              type="button"
+              className="rounded-lg border border-desert-tan-dark bg-transparent px-4 py-2.5 text-olive transition hover:bg-desert-tan/40 disabled:opacity-60 dark:border-dark-muted dark:text-dark-muted dark:hover:bg-dark-bg"
+              disabled={loading}
+              onClick={() => savePost("archived")}
+            >
+              Archive
+            </button>
+          )}
+          {editingId && (
+            <button
+              type="button"
+              className="rounded-lg border border-chestnut bg-transparent px-4 py-2.5 text-chestnut transition hover:bg-chestnut/5 dark:border-dark-text dark:text-dark-text dark:hover:bg-dark-bg"
+              onClick={handleCancel}
+            >
+              Cancel
+            </button>
+          )}
+        </div>
 
         <div className="mt-4 border-t border-desert-tan-dark pt-4 dark:border-dark-muted">
           <h3 className="text-sm font-semibold text-chestnut-dark dark:text-dark-text mb-3">Custom Fields (Metadata)</h3>
@@ -435,30 +473,6 @@ export default function AdminPostsPage() {
           </div>
         </div>
 
-        {error && <p className="text-copper text-sm dark:text-copper-light">{error}</p>}
-        <div className="flex flex-wrap gap-3 mt-4">
-          <button
-            className="rounded-lg bg-chestnut px-4 py-2.5 text-desert-tan transition hover:bg-chestnut-dark disabled:opacity-60 dark:text-dark-text"
-            disabled={loading}
-            onClick={handleSubmit}
-          >
-            {loading
-              ? "Saving..."
-              : publishActionLabel(publishChoice, {
-                  editing: Boolean(editingId),
-                  currentlyLive: isLivePost(existingStatus || "", existingPublishedAt),
-                  currentlyScheduled: isScheduledPost(existingStatus || "", existingPublishedAt)
-                })}
-          </button>
-          {editingId && (
-            <button
-              className="rounded-lg border border-chestnut bg-transparent px-4 py-2.5 text-chestnut transition hover:bg-chestnut/5 dark:border-dark-text dark:text-dark-text dark:hover:bg-dark-bg"
-              onClick={handleCancel}
-            >
-              Cancel
-            </button>
-          )}
-        </div>
       </section>
 
       <AdminPostsList

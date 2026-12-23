@@ -1,4 +1,5 @@
 export type PostStatus = "draft" | "published" | "archived";
+export type PublishTiming = "now" | "future";
 export type PublishChoice = "draft" | "now" | "future" | "archived";
 
 export type PublishResolution =
@@ -47,16 +48,12 @@ export function isLivePost(
   return publishedMs <= now.getTime();
 }
 
-export function inferPublishChoice(
+export function inferPublishTiming(
   status: string,
   publishedAt?: string | null,
   now: Date = new Date()
-): PublishChoice {
-  if (status === "archived") return "archived";
-  if (status === "draft") return "draft";
-  if (isScheduledPost(status, publishedAt, now)) return "future";
-  if (status === "published") return "now";
-  return "draft";
+): PublishTiming {
+  return isScheduledPost(status, publishedAt, now) ? "future" : "now";
 }
 
 export function defaultFutureDateTimeLocal(now: Date = new Date()): string {
@@ -138,19 +135,6 @@ export function resolvePublishFields(input: {
   return { ok: true, status: "published", publishedAt: scheduledIso };
 }
 
-export function publishActionLabel(
-  choice: PublishChoice,
-  options: { editing: boolean; currentlyLive: boolean; currentlyScheduled: boolean }
-): string {
-  if (choice === "draft") return options.editing ? "Update draft" : "Save draft";
-  if (choice === "archived") return options.editing ? "Update archived post" : "Archive post";
-  if (choice === "future") {
-    return options.currentlyScheduled ? "Update schedule" : "Schedule post";
-  }
-  if (options.currentlyLive) return "Update post";
-  return "Post now";
-}
-
 export function publishSuccessMessage(
   choice: PublishChoice,
   publishedAt: string | null
@@ -183,7 +167,7 @@ export function publishSummary(input: {
         ? `This post is live. It went live on ${when}.`
         : "This post is live. Saving keeps it published.";
     }
-    return "This post goes live immediately when you save.";
+    return "This post goes live immediately when you click Post.";
   }
 
   const when = formatLocalDateTime(input.scheduledLocal);

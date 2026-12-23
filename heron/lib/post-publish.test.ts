@@ -2,10 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   defaultFutureDateTimeLocal,
   fromDateTimeLocal,
-  inferPublishChoice,
+  inferPublishTiming,
   isLivePost,
   isScheduledPost,
-  publishActionLabel,
   publishSuccessMessage,
   publishSummary,
   resolvePublishFields,
@@ -30,13 +29,13 @@ describe("toDateTimeLocal / fromDateTimeLocal", () => {
   });
 });
 
-describe("inferPublishChoice", () => {
-  it("maps drafts, archives, live posts, and scheduled posts", () => {
-    expect(inferPublishChoice("draft", null, now)).toBe("draft");
-    expect(inferPublishChoice("archived", "2026-12-01T00:00:00.000Z", now)).toBe("archived");
-    expect(inferPublishChoice("published", null, now)).toBe("now");
-    expect(inferPublishChoice("published", "2026-12-01T00:00:00.000Z", now)).toBe("now");
-    expect(inferPublishChoice("published", "2026-12-23T14:30:00.000Z", now)).toBe("future");
+describe("inferPublishTiming", () => {
+  it("selects Schedule in future only for posts that are still waiting to go live", () => {
+    expect(inferPublishTiming("draft", null, now)).toBe("now");
+    expect(inferPublishTiming("archived", "2026-12-01T00:00:00.000Z", now)).toBe("now");
+    expect(inferPublishTiming("published", null, now)).toBe("now");
+    expect(inferPublishTiming("published", "2026-12-01T00:00:00.000Z", now)).toBe("now");
+    expect(inferPublishTiming("published", "2026-12-23T14:30:00.000Z", now)).toBe("future");
   });
 });
 
@@ -170,18 +169,6 @@ describe("defaultFutureDateTimeLocal", () => {
 });
 
 describe("publish labels and summaries", () => {
-  it("uses Post now and Schedule post for new publishing actions", () => {
-    expect(
-      publishActionLabel("now", { editing: false, currentlyLive: false, currentlyScheduled: false })
-    ).toBe("Post now");
-    expect(
-      publishActionLabel("future", { editing: false, currentlyLive: false, currentlyScheduled: false })
-    ).toBe("Schedule post");
-    expect(
-      publishActionLabel("now", { editing: true, currentlyLive: true, currentlyScheduled: false })
-    ).toBe("Update post");
-  });
-
   it("explains when a scheduled post will go live", () => {
     const local = toDateTimeLocal("2026-12-23T14:30:00.000Z");
     expect(

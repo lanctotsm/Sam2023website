@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, CalendarClock, FilePenLine, Send } from "lucide-react";
+import { CalendarClock, Send } from "lucide-react";
 import {
   adminInputClass as inputClass,
   adminLabelClass as labelClass
@@ -11,31 +11,25 @@ import {
   localTimeZoneLabel,
   publishSummary,
   toDateTimeLocal,
-  type PublishChoice
+  type PublishTiming
 } from "@/lib/post-publish";
 
 type PostPublishControlsProps = {
-  choice: PublishChoice;
+  timing: PublishTiming;
   scheduledLocal: string;
   currentlyLive: boolean;
   existingPublishedAt?: string | null;
   disabled?: boolean;
-  onChoiceChange: (choice: PublishChoice) => void;
+  onTimingChange: (timing: PublishTiming) => void;
   onScheduledLocalChange: (value: string) => void;
 };
 
 const OPTIONS: {
-  value: PublishChoice;
+  value: PublishTiming;
   title: string;
   description: string;
   icon: typeof Send;
 }[] = [
-  {
-    value: "draft",
-    title: "Save as draft",
-    description: "Keep this post private while you keep writing.",
-    icon: FilePenLine
-  },
   {
     value: "now",
     title: "Post now",
@@ -44,29 +38,23 @@ const OPTIONS: {
   },
   {
     value: "future",
-    title: "Post in the future",
+    title: "Schedule in future",
     description: "Hide it until the date and time you choose.",
     icon: CalendarClock
-  },
-  {
-    value: "archived",
-    title: "Archive",
-    description: "Take it off the public site without deleting it.",
-    icon: Archive
   }
 ];
 
 export default function PostPublishControls({
-  choice,
+  timing,
   scheduledLocal,
   currentlyLive,
   existingPublishedAt,
   disabled = false,
-  onChoiceChange,
+  onTimingChange,
   onScheduledLocalChange
 }: PostPublishControlsProps) {
   const summary = publishSummary({
-    choice,
+    choice: timing,
     scheduledLocal,
     currentlyLive,
     existingPublishedAt
@@ -74,9 +62,9 @@ export default function PostPublishControls({
   const minLocal = toDateTimeLocal(new Date().toISOString());
   const scheduledPreview = formatLocalDateTime(scheduledLocal);
 
-  const handleChoiceChange = (nextChoice: PublishChoice) => {
-    onChoiceChange(nextChoice);
-    if (nextChoice !== "future") return;
+  const handleTimingChange = (nextTiming: PublishTiming) => {
+    onTimingChange(nextTiming);
+    if (nextTiming !== "future") return;
     if (scheduledLocal) return;
     onScheduledLocalChange(defaultFutureDateTimeLocal());
   };
@@ -88,7 +76,7 @@ export default function PostPublishControls({
       </legend>
       <div className="mt-2 grid gap-3 md:grid-cols-2">
         {OPTIONS.map((option) => {
-          const selected = choice === option.value;
+          const selected = timing === option.value;
           const Icon = option.icon;
           return (
             <label
@@ -101,11 +89,11 @@ export default function PostPublishControls({
             >
               <input
                 type="radio"
-                name="publish-choice"
+                name="publish-timing"
                 value={option.value}
                 checked={selected}
                 disabled={disabled}
-                onChange={() => handleChoiceChange(option.value)}
+                onChange={() => handleTimingChange(option.value)}
                 className="mt-1"
               />
               <span className="min-w-0 flex-1">
@@ -124,10 +112,11 @@ export default function PostPublishControls({
         })}
       </div>
 
-      {choice === "future" && (
+      {timing === "future" && (
         <div className="mt-4 rounded-lg border border-desert-tan-dark bg-white p-3 dark:border-dark-muted dark:bg-dark-bg">
           <label htmlFor="post-go-live-at" className={labelClass}>
-            Go-live date and time
+            Go-live date and time <span className="text-copper">*</span>
+            <span className="sr-only"> (required)</span>
           </label>
           <input
             id="post-go-live-at"
@@ -135,11 +124,13 @@ export default function PostPublishControls({
             className={`${inputClass} mt-1`}
             value={scheduledLocal}
             min={minLocal}
+            required
+            aria-required="true"
             disabled={disabled}
             onChange={(event) => onScheduledLocalChange(event.target.value)}
           />
           <p className="mt-1 text-xs text-olive dark:text-dark-muted">
-            Uses your local time: {localTimeZoneLabel()}.
+            Required to schedule. Uses your local time: {localTimeZoneLabel()}.
             {scheduledPreview ? ` Goes live ${scheduledPreview}.` : ""}
           </p>
         </div>

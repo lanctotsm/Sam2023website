@@ -7,29 +7,42 @@ async function fillPostBasics(page: Page, title: string, slug: string) {
   await page.getByLabel("Content (Markdown)").fill("Publish UI body");
 }
 
-test.describe("Post now vs post in the future", () => {
+test.describe("Post now vs schedule in future", () => {
   test("schedules a future post, hides it publicly, then publishes it now", async ({ page, request }) => {
     await loginAsDevAdmin(page);
     await page.goto("/admin/posts");
 
     await expect(page.getByText("When should this post go live?")).toBeVisible();
     await expect(page.getByRole("radio", { name: /Post now/ })).toBeVisible();
-    await expect(page.getByRole("radio", { name: /Post in the future/ })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Save draft" })).toBeVisible();
+    await expect(page.getByRole("radio", { name: /Schedule in future/ })).toBeVisible();
+    await expect(page.getByRole("radio", { name: /Save as draft/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Post", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Save as Draft" })).toBeVisible();
 
     const slug = `e2e-publish-ui-${Date.now()}`;
     const title = `E2E publish UI ${slug}`;
     await fillPostBasics(page, title, slug);
 
-    await page.getByRole("radio", { name: /Post in the future/ }).check();
-    await expect(page.getByLabel("Go-live date and time")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Schedule post" })).toBeVisible();
+    await expect(page.getByLabel(/Go-live date and time/)).toHaveCount(0);
+    await page.getByRole("radio", { name: /Schedule in future/ }).check();
+    const goLive = page.getByLabel(/Go-live date and time/);
+    await expect(goLive).toBeVisible();
+    await expect(goLive).toHaveAttribute("required", "");
+    await expect(page.getByText(/Required to schedule/)).toBeVisible();
     await expect(page.getByText(/This post stays hidden until /)).toBeVisible();
+
+    await goLive.fill("");
+    await page.getByRole("button", { name: "Post", exact: true }).click();
+    await expect(page.locator("#main-content").getByText("Pick a date and time for this post to go live.")).toBeVisible();
+    await page.getByRole("radio", { name: /Post now/ }).check();
+    await expect(page.getByLabel(/Go-live date and time/)).toHaveCount(0);
+    await page.getByRole("radio", { name: /Schedule in future/ }).check();
+    await expect(page.getByLabel(/Go-live date and time/)).toBeVisible();
 
     const createResponse = page.waitForResponse(
       (response) => response.url().includes("/api/posts") && response.request().method() === "POST"
     );
-    await page.getByRole("button", { name: "Schedule post" }).click();
+    await page.getByRole("button", { name: "Post", exact: true }).click();
     const created = await createResponse;
     expect(created.status()).toBe(201);
     const createdBody = (await created.json()) as { id?: number; status?: string; published_at?: string | null };
@@ -48,15 +61,14 @@ test.describe("Post now vs post in the future", () => {
       expect(publicPosts.some((post) => post.slug === slug)).toBe(false);
 
       await scheduledCard.getByRole("button", { name: "Edit" }).click();
-      await expect(page.getByRole("radio", { name: /Post in the future/ })).toBeChecked();
+      await expect(page.getByRole("radio", { name: /Schedule in future/ })).toBeChecked();
       await page.getByRole("radio", { name: /Post now/ }).check();
-      await expect(page.getByRole("button", { name: "Post now" })).toBeVisible();
 
       const updateResponse = page.waitForResponse(
         (response) =>
           response.url().includes(`/api/posts/${createdBody.id}`) && response.request().method() === "PUT"
       );
-      await page.getByRole("button", { name: "Post now" }).click();
+      await page.getByRole("button", { name: "Post", exact: true }).click();
       const updated = await updateResponse;
       expect(updated.ok()).toBeTruthy();
 
@@ -81,12 +93,12 @@ test.describe("Post now vs post in the future", () => {
     const title = `E2E post now ${slug}`;
     await fillPostBasics(page, title, slug);
     await page.getByRole("radio", { name: /Post now/ }).check();
-    await expect(page.getByText("This post goes live immediately when you save.")).toBeVisible();
+    await expect(page.getByText("This post goes live immediately when you click Post.")).toBeVisible();
 
     const createResponse = page.waitForResponse(
       (response) => response.url().includes("/api/posts") && response.request().method() === "POST"
     );
-    await page.getByRole("button", { name: "Post now" }).click();
+    await page.getByRole("button", { name: "Post", exact: true }).click();
     const created = await createResponse;
     expect(created.status()).toBe(201);
     const createdBody = (await created.json()) as { id?: number };
@@ -96,6 +108,36 @@ test.describe("Post now vs post in the future", () => {
       const publicPosts = (await publicList.json()) as { slug: string }[];
       expect(publicPosts.some((post) => post.slug === slug)).toBe(true);
       await expect(page.locator("article").filter({ hasText: title }).getByText("published", { exact: true })).toBeVisible();
+    } finally {
+      if (createdBody.id) {
+        await page.request.delete(`/api/posts/${createdBody.id}`);
+      }
+    }
+  });
+
+  test("saves a draft from the Save as Draft button", async ({ page, request }) => {
+    await loginAsDevAdmin(page);
+    await page.goto("/admin/posts");
+
+    const slug = `e2e-save-draft-${Date.now()}`;
+    const title = `E2E save draft ${slug}`;
+    await fillPostBasics(page, title, slug);
+    await page.getByRole("radio", { name: /Schedule in future/ }).check();
+
+    const createResponse = page.waitForResponse(
+      (response) => response.url().includes("/api/posts") && response.request().method() === "POST"
+    );
+    await page.getByRole("button", { name: "Save as Draft" }).click();
+    const created = await createResponse;
+    expect(created.status()).toBe(201);
+    const createdBody = (await created.json()) as { id?: number; status?: string };
+
+    try {
+      expect(createdBody.status).toBe("draft");
+      const publicList = await request.get("/api/posts");
+      const publicPosts = (await publicList.json()) as { slug: string }[];
+      expect(publicPosts.some((post) => post.slug === slug)).toBe(false);
+      await expect(page.locator("article").filter({ hasText: title }).getByText("draft", { exact: true })).toBeVisible();
     } finally {
       if (createdBody.id) {
         await page.request.delete(`/api/posts/${createdBody.id}`);
