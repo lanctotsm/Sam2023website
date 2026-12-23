@@ -75,6 +75,51 @@ describe("findMarkdownImages", () => {
     ].join("\n");
     expect(findMarkdownImages(markdown).map((image) => image.url)).toEqual(["/real.png"]);
   });
+
+  it("preserves nested destination parentheses, legacy options, and exact offsets", () => {
+    const before = "📷 Before ";
+    const raw = '![Photo](\t/images/a(b(c)d).png\t=32.5% "A (nested) title" \t)';
+    expect(findMarkdownImages(`${before}${raw}) after`)).toEqual([
+      {
+        start: before.length,
+        end: before.length + raw.length,
+        raw,
+        alt: "Photo",
+        url: "/images/a(b(c)d).png",
+        title: "A (nested) title",
+        size: { unit: "%", value: 33 }
+      }
+    ]);
+  });
+
+  it("leaves malformed destinations and options as literal text", () => {
+    const literal = '![Broken](</missing.png) ![Bad size](/a.png =wide) ![Unclosed title](/a.png "oops)';
+    const markdown = literal + "\n![Real](/real.png)";
+    expect(rewriteMarkdownImagesForRender(markdown)).toBe(
+      `${literal}\n![Real](/real.png "heron-i:0")`
+    );
+  });
+
+  it("requires matching fence markers and skips fenced backticks when closing inline code", () => {
+    const markdown = [
+      "Unmatched `![Before fence](/before.png)",
+      "  ~~~~ markdown",
+      "~~~",
+      "`![Short fence](/short.png)",
+      "````",
+      "![Wrong marker](/wrong.png)",
+      "  ~~~~~  ",
+      "![After fence](/after.png)",
+      "~~~",
+      "![Unclosed fence](/unclosed.png)"
+    ].join("\n");
+    expect(findMarkdownImages(markdown).map((image) => image.url)).toEqual(["/before.png", "/after.png"]);
+  });
+
+  it("closes inline code only at an equal-length backtick run", () => {
+    const markdown = "`` ![Code](/code.png) ` ![Still code](/still.png) `` \\`![Real](/real.png)";
+    expect(findMarkdownImages(markdown).map((image) => image.url)).toEqual(["/real.png"]);
+  });
 });
 
 describe("rewriteMarkdownImagesForRender", () => {

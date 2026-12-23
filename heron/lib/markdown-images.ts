@@ -102,7 +102,7 @@ function isEscaped(markdown: string, index: number): boolean {
   return slashes % 2 === 1;
 }
 
-function collectProtectedRanges(markdown: string): TextRange[] {
+function collectFencedCodeRanges(markdown: string): TextRange[] {
   const ranges: TextRange[] = [];
   const lines = markdown.split("\n");
   let offset = 0;
@@ -132,51 +132,55 @@ function collectProtectedRanges(markdown: string): TextRange[] {
     offset = lineEnd + 1;
   }
   if (fence) ranges.push({ start: fence.start, end: markdown.length });
-
-  let cursor = 0;
-  while (cursor < markdown.length) {
-    if (ranges.some((range) => cursor >= range.start && cursor < range.end)) {
-      cursor += 1;
-      continue;
-    }
-    if (markdown[cursor] !== "`" || isEscaped(markdown, cursor)) {
-      cursor += 1;
-      continue;
-    }
-    let ticks = 0;
-    while (markdown[cursor + ticks] === "`") ticks += 1;
-    let close = cursor + ticks;
-    let found = -1;
-    while (close < markdown.length) {
-      if (ranges.some((range) => close >= range.start && close < range.end)) {
-        close += 1;
-        continue;
-      }
-      if (markdown[close] !== "`") {
-        close += 1;
-        continue;
-      }
-      let closeTicks = 0;
-      while (markdown[close + closeTicks] === "`") closeTicks += 1;
-      if (closeTicks === ticks) {
-        found = close + closeTicks;
-        break;
-      }
-      close += closeTicks;
-    }
-    if (found === -1) {
-      cursor += ticks;
-      continue;
-    }
-    ranges.push({ start: cursor, end: found });
-    cursor = found;
-  }
-
   return ranges;
 }
 
 function isProtected(index: number, ranges: TextRange[]): boolean {
   return ranges.some((range) => index >= range.start && index < range.end);
+}
+
+function backtickRunEnd(markdown: string, start: number): number {
+  let end = start;
+  while (markdown[end] === "`") end += 1;
+  return end;
+}
+
+function addInlineCodeRanges(markdown: string, ranges: TextRange[]): void {
+  let cursor = 0;
+  while (cursor < markdown.length) {
+    if (isProtected(cursor, ranges) || markdown[cursor] !== "`" || isEscaped(markdown, cursor)) {
+      cursor += 1;
+      continue;
+    }
+    const openingEnd = backtickRunEnd(markdown, cursor);
+    const ticks = openingEnd - cursor;
+    let close = openingEnd;
+    let found = -1;
+    while (close < markdown.length) {
+      if (isProtected(close, ranges) || markdown[close] !== "`") {
+        close += 1;
+        continue;
+      }
+      const closingEnd = backtickRunEnd(markdown, close);
+      if (closingEnd - close === ticks) {
+        found = closingEnd;
+        break;
+      }
+      close = closingEnd;
+    }
+    if (found === -1) {
+      cursor = openingEnd;
+      continue;
+    }
+    ranges.push({ start: cursor, end: found });
+    cursor = found;
+  }
+}
+
+function collectProtectedRanges(markdown: string): TextRange[] {
+  const ranges = collectFencedCodeRanges(markdown);
+  addInlineCodeRanges(markdown, ranges);
+  return ranges;
 }
 
 function skipSpaces(markdown: string, index: number): number {
@@ -187,54 +191,38 @@ function skipSpaces(markdown: string, index: number): number {
   return cursor;
 }
 
-function parseImageAt(markdown: string, start: number): MarkdownImageMatch | null {
-  if (!markdown.startsWith("![", start)) return null;
-
-  let cursor = start + 2;
-  let alt = "";
-  while (cursor < markdown.length && markdown[cursor] !== "]") {
-    if (markdown[cursor] === "\n") return null;
-    alt += markdown[cursor];
-    cursor += 1;
-  }
-  if (markdown[cursor] !== "]" || markdown[cursor + 1] !== "(") return null;
-  cursor = skipSpaces(markdown, cursor + 2);
-
-  let url = "";
+function parseImageDestination(markdown: string, start: number): { url: string; end: number } | null {
+  let cursor = start;
   if (markdown[cursor] === "<") {
     cursor += 1;
     while (cursor < markdown.length && markdown[cursor] !== ">") {
       if (markdown[cursor] === "\n") return null;
-      url += markdown[cursor];
       cursor += 1;
     }
     if (markdown[cursor] !== ">") return null;
-    cursor += 1;
-  } else {
-    let depth = 0;
-    while (cursor < markdown.length) {
-      const char = markdown[cursor];
-      if (char === "\n" || char === " " || char === "\t") break;
-      if (char === "(") {
-        depth += 1;
-        url += char;
-        cursor += 1;
-        continue;
-      }
-      if (char === ")") {
-        if (depth === 0) break;
-        depth -= 1;
-        url += char;
-        cursor += 1;
-        continue;
-      }
-      url += char;
-      cursor += 1;
-    }
+    return { url: markdown.slice(start + 1, cursor), end: cursor + 1 };
   }
-  if (!url) return null;
 
-  cursor = skipSpaces(markdown, cursor);
+  let depth = 0;
+  while (cursor < markdown.length) {
+    const char = markdown[cursor];
+    if (char === "\n" || char === " " || char === "\t") break;
+    if (char === "(") {
+      depth += 1;
+    } else if (char === ")") {
+      if (depth === 0) break;
+      depth -= 1;
+    }
+    cursor += 1;
+  }
+  return { url: markdown.slice(start, cursor), end: cursor };
+}
+
+function parseImageOptions(
+  markdown: string,
+  start: number
+): { title: string | null; size: ImageDisplaySize | null; end: number } | null {
+  let cursor = skipSpaces(markdown, start);
   let size: ImageDisplaySize | null = null;
   if (markdown[cursor] === "=") {
     const sizeMatch = markdown.slice(cursor).match(/^=(\d+(?:\.\d+)?)(%?)/);
@@ -243,8 +231,7 @@ function parseImageAt(markdown: string, start: number): MarkdownImageMatch | nul
       unit: sizeMatch[2] === "%" ? "%" : "px",
       value: Number(sizeMatch[1])
     });
-    cursor += sizeMatch[0].length;
-    cursor = skipSpaces(markdown, cursor);
+    cursor = skipSpaces(markdown, cursor + sizeMatch[0].length);
   }
 
   let title: string | null = null;
@@ -256,13 +243,32 @@ function parseImageAt(markdown: string, start: number): MarkdownImageMatch | nul
   }
 
   if (markdown[cursor] !== ")") return null;
-  const end = cursor + 1;
+  return { title, size, end: cursor + 1 };
+}
+
+function parseImageAt(markdown: string, start: number): MarkdownImageMatch | null {
+  if (!markdown.startsWith("![", start)) return null;
+
+  const altStart = start + 2;
+  let cursor = altStart;
+  while (cursor < markdown.length && markdown[cursor] !== "]") {
+    if (markdown[cursor] === "\n") return null;
+    cursor += 1;
+  }
+  if (markdown[cursor] !== "]" || markdown[cursor + 1] !== "(") return null;
+
+  const destination = parseImageDestination(markdown, skipSpaces(markdown, cursor + 2));
+  if (!destination?.url) return null;
+  const options = parseImageOptions(markdown, destination.end);
+  if (!options) return null;
+
+  const { end, title, size } = options;
   return {
     start,
     end,
     raw: markdown.slice(start, end),
-    alt,
-    url,
+    alt: markdown.slice(altStart, cursor),
+    url: destination.url,
     title,
     size
   };
