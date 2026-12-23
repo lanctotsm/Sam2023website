@@ -4,8 +4,12 @@ import { getSetting } from "@/services/settings";
 import { parseFrontPageConfig } from "@/lib/frontPageDefaults";
 import FrontPageContent from "@/components/FrontPageContent";
 import PageStyleProvider from "@/components/PageStyleProvider";
-import { getCachedPublicAlbums, getCachedPublicPosts } from "@/services/public-content";
-import { buildRecentChangesFeed } from "@/lib/recent-changes";
+import {
+  getCachedAlbumPreviewKeys,
+  getCachedPublicAlbums,
+  getCachedPublicPosts,
+} from "@/services/public-content";
+import { attachAlbumPreviewImages, buildRecentChangesFeed } from "@/lib/recent-changes";
 
 export const metadata = { alternates: { canonical: "/" } };
 
@@ -33,8 +37,12 @@ async function HomeContent() {
 
   let recentItems: ReturnType<typeof buildRecentChangesFeed> = [];
   if (showRecentChanges) {
-    const [posts, albums] = await Promise.all([getCachedPublicPosts(), getCachedPublicAlbums()]);
-    recentItems = buildRecentChangesFeed(posts, albums);
+    const [posts, albums, previews] = await Promise.all([
+      getCachedPublicPosts(),
+      getCachedPublicAlbums(),
+      getCachedAlbumPreviewKeys(),
+    ]);
+    recentItems = attachAlbumPreviewImages(buildRecentChangesFeed(posts, albums), previews);
   }
 
   return (

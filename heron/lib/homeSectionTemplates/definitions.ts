@@ -78,10 +78,10 @@ export const HOME_SECTION_TEMPLATE_DEFS: Record<HomeSectionTemplateId, HomeSecti
     },
     "recent-changes": {
         id: "recent-changes",
-        label: "Recent changes",
+        label: "What's new",
         description: "Newest posts and albums, limited by count rather than a date window.",
         defaultData: () => ({
-            heading: "Recent changes",
+            heading: "What's new",
             limit: DEFAULT_RECENT_CHANGES_LIMIT,
         }),
         sanitize: (raw, fb) => sanitizeRecentChangesData(raw, fb as RecentChangesSectionData),
@@ -239,7 +239,12 @@ function sanitizeRecentChangesData(
     if (!raw || typeof raw !== "object") return { ...fallback };
     const r = raw as Record<string, unknown>;
     return {
-        heading: typeof r.heading === "string" ? r.heading : fallback.heading,
+        heading:
+            typeof r.heading === "string"
+                ? r.heading === "Recent changes"
+                    ? "What's new"
+                    : r.heading
+                : fallback.heading,
         limit: sanitizeRecentChangesLimit(r.limit, fallback.limit),
     };
 }

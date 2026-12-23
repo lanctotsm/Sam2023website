@@ -4,7 +4,7 @@ import { nextScheduledPublicationMs } from "@/lib/public-cache-window";
 import { serializeAlbum, serializeImage, serializePost } from "@/lib/serializers";
 import { isPubliclyVisible } from "@/lib/posts-visibility";
 import { getAlbumImages } from "@/services/albumImages";
-import { getAlbumBySlug, getAllAlbums } from "@/services/albums";
+import { getAlbumBySlug, getAlbumPreviewKeys, getAllAlbums } from "@/services/albums";
 import { getAllPosts, getPostBySlug } from "@/services/posts";
 
 const HOUR_SECONDS = 3600;
@@ -65,6 +65,13 @@ export async function getCachedPublicAlbums() {
   cacheLife("hours");
   const rows = await getAllAlbums();
   return rows.map((row) => serializeAlbum(row));
+}
+
+export async function getCachedAlbumPreviewKeys() {
+  "use cache";
+  cacheTag(PUBLIC_CONTENT_TAG);
+  cacheLife("hours");
+  return getAlbumPreviewKeys(3);
 }
 
 export async function getCachedPublicAlbum(slug: string) {

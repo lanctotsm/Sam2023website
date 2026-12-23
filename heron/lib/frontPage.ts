@@ -66,10 +66,10 @@ export function createDefaultRecentChangesSection(): HomeSection {
     return {
         id: DEFAULT_RECENT_CHANGES_SECTION_ID,
         templateId: "recent-changes",
-        label: "Recent changes",
+        label: "What's new",
         removable: true,
         data: {
-            heading: "Recent changes",
+            heading: "What's new",
             limit: DEFAULT_RECENT_CHANGES_LIMIT,
         },
     };

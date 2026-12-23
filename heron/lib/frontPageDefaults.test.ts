@@ -138,6 +138,7 @@ describe("parseFrontPageConfig recent changes", () => {
         expect(result.sectionOrder[0]).toBe(withoutFeed.sectionOrder[0]);
         expect(result.sectionOrder[1]).toBe(feed!.id);
         if (feed?.templateId === "recent-changes") {
+            expect(feed.data.heading).toBe("What's new");
             expect(feed.data.limit).toBe(6);
         }
     });
@@ -159,7 +160,7 @@ describe("parseFrontPageConfig recent changes", () => {
                     {
                         id: "feed",
                         templateId: "recent-changes",
-                        label: "Recent changes",
+                        label: "What's new",
                         data: { heading: "Latest", limit: 99 },
                     },
                 ],
@@ -171,6 +172,27 @@ describe("parseFrontPageConfig recent changes", () => {
         if (feed?.templateId === "recent-changes") {
             expect(feed.data.heading).toBe("Latest");
             expect(feed.data.limit).toBe(20);
+        }
+    });
+
+    it("renames the old default heading to What's new", () => {
+        const result = parseFrontPageConfig(
+            JSON.stringify({
+                sections: [
+                    {
+                        id: "feed",
+                        templateId: "recent-changes",
+                        label: "Recent changes",
+                        data: { heading: "Recent changes", limit: 6 },
+                    },
+                ],
+                sectionOrder: ["feed"],
+            })
+        );
+        const feed = findSection(result, "feed");
+        expect(feed?.templateId).toBe("recent-changes");
+        if (feed?.templateId === "recent-changes") {
+            expect(feed.data.heading).toBe("What's new");
         }
     });
 });

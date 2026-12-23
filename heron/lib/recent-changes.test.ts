@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildRecentChangesFeed } from "./recent-changes";
+import { attachAlbumPreviewImages, buildRecentChangesFeed } from "./recent-changes";
 
 const posts = [
     {
@@ -36,6 +36,7 @@ const albums = [
         description: "Also years ago",
         created_at: "2018-06-01T00:00:00.000Z",
         cover_image_s3_key: "old.jpg",
+        photo_count: 2,
     },
     {
         id: 11,
@@ -44,6 +45,7 @@ const albums = [
         description: "Just added",
         created_at: "2026-12-21T00:00:00.000Z",
         cover_image_s3_key: "new.jpg",
+        photo_count: 4,
     },
 ];
 
@@ -60,6 +62,17 @@ describe("buildRecentChangesFeed", () => {
         expect(feed[1]?.date).toBe("2026-12-20T00:00:00.000Z");
         expect(feed[0]?.href).toBe("/albums/new-album");
         expect(feed[1]?.href).toBe("/posts/recent-publish");
+        expect(feed[0]?.previewImageS3Keys).toEqual(["new.jpg"]);
+        expect(feed[0]?.photoCount).toBe(4);
+    });
+
+    it("attaches stacked preview photos for albums", () => {
+        const feed = attachAlbumPreviewImages(buildRecentChangesFeed(posts, albums), {
+            "11": ["cover.jpg", "second.jpg", "third.jpg"],
+        });
+        const album = feed.find((item) => item.id === 11);
+        expect(album?.previewImageS3Keys).toEqual(["cover.jpg", "second.jpg", "third.jpg"]);
+        expect(album?.coverImageS3Key).toBe("cover.jpg");
     });
 
     it("keeps the newest X items even when they fall outside a recent date window", () => {

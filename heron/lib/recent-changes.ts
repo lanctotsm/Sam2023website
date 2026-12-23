@@ -10,10 +10,15 @@ export type RecentChangeItem = {
     summary: string;
     date: string;
     coverImageS3Key: string | null;
+    previewImageS3Keys: string[];
+    photoCount: number | null;
 };
 
 type RecentPostInput = Pick<Post, "id" | "title" | "slug" | "summary" | "published_at" | "created_at">;
-type RecentAlbumInput = Pick<Album, "id" | "title" | "slug" | "description" | "created_at" | "cover_image_s3_key">;
+type RecentAlbumInput = Pick<
+    Album,
+    "id" | "title" | "slug" | "description" | "created_at" | "cover_image_s3_key" | "photo_count"
+>;
 
 function itemTime(date: string): number {
     const ms = Date.parse(date);
@@ -43,6 +48,8 @@ export function buildRecentChangesFeed(
             summary: post.summary || "",
             date: postRecentDate(post),
             coverImageS3Key: null,
+            previewImageS3Keys: [],
+            photoCount: null,
         })),
         ...albums.map((album) => ({
             kind: "album" as const,
@@ -52,6 +59,8 @@ export function buildRecentChangesFeed(
             summary: album.description || "",
             date: album.created_at,
             coverImageS3Key: album.cover_image_s3_key ?? null,
+            previewImageS3Keys: album.cover_image_s3_key ? [album.cover_image_s3_key] : [],
+            photoCount: album.photo_count ?? null,
         })),
     ];
 
@@ -65,4 +74,20 @@ export function buildRecentChangesFeed(
     if (limit == null) return items;
     const safeLimit = Math.max(0, Math.floor(limit));
     return items.slice(0, safeLimit);
+}
+
+export function attachAlbumPreviewImages(
+    items: RecentChangeItem[],
+    previewsByAlbumId: Record<string, string[]>
+): RecentChangeItem[] {
+    return items.map((item) => {
+        if (item.kind !== "album") return item;
+        const previews = previewsByAlbumId[String(item.id)] ?? [];
+        if (previews.length === 0) return item;
+        return {
+            ...item,
+            coverImageS3Key: previews[0] ?? item.coverImageS3Key,
+            previewImageS3Keys: previews,
+        };
+    });
 }
