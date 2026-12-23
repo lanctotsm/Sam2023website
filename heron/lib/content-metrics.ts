@@ -1,6 +1,13 @@
 /** Longest reading time one report may add. The page reports about once a minute. */
 export const MAX_READ_SECONDS_PER_REPORT = 90;
 
+/** Missing or any value other than "true" keeps view counts admin-only. */
+export const PUBLIC_VIEW_COUNTS_SETTING = "public_view_counts";
+
+export function viewCountsArePublic(value: string | null | undefined): boolean {
+  return value === "true";
+}
+
 export type PostMetrics = { views: number; readSeconds: number };
 export type ViewMetrics = { views: number };
 

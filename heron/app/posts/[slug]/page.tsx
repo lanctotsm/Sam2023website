@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
+import PublicViewCount from "@/components/PublicViewCount";
 import PostReadTracker from "@/components/posts/PostReadTracker";
 import { renderWithShortcodes } from "@/lib/shortcodes";
 import { formatPostDate } from "@/lib/format-post-date";
 import { POST_SEO_META_KEY_SET } from "@/lib/post-seo";
 import { getCachedPublicPost } from "@/services/public-content";
+import { getPublicPostViews } from "@/services/public-view-counts";
 import { publicPageMetadata, SOCIAL_IMAGE } from "@/lib/site-metadata";
 
 type PageProps = {
@@ -95,6 +97,10 @@ export default async function PostDetailPage({ params }: PageProps) {
             <span className="rounded-full bg-desert-tan/50 px-2.5 py-0.5 dark:bg-dark-muted/40 dark:text-dark-text">
               {readingTime} min read
             </span>
+            <PublicViewCount
+              views={getPublicPostViews(post.id)}
+              className="rounded-full bg-desert-tan/50 px-2.5 py-0.5 dark:bg-dark-muted/40 dark:text-dark-text"
+            />
           </div>
           {post.metadata && Object.keys(post.metadata).length > 0 && (() => {
             const customEntries = Object.entries(post.metadata).filter(([key]) => !POST_SEO_META_KEY_SET.has(key));

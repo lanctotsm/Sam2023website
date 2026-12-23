@@ -10,6 +10,8 @@ interface AlbumViewerProps {
     images: AlbumImage[];
     /** Off for the admin preview, so editing a post does not count as a view. */
     trackViews?: boolean;
+    /** View counts by image id. Resolves to null while counts are private. */
+    publicViews?: Promise<Record<number, number> | null>;
 }
 
 const PHOTO_PARAM = "photo";
@@ -45,7 +47,7 @@ function withViewTransition(update: () => void) {
     update();
 }
 
-export default function AlbumViewer({ images, trackViews = true }: AlbumViewerProps) {
+export default function AlbumViewer({ images, trackViews = true, publicViews }: AlbumViewerProps) {
     const [openIndex, setOpenIndex] = useState<number | null>(null);
     // The thumbnail that acts as the morph source. Only one element may carry
     // the view-transition-name per snapshot, so the gallery holds it while
@@ -152,6 +154,7 @@ export default function AlbumViewer({ images, trackViews = true }: AlbumViewerPr
                     index={openIndex}
                     onIndexChange={changeIndex}
                     onClose={close}
+                    publicViews={publicViews}
                 />
             )}
         </article>

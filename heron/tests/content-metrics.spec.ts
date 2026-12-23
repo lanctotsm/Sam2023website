@@ -75,4 +75,68 @@ test.describe("Content metrics", () => {
     expect(imageViews(after)).toEqual([first + 1, second, third + 1]);
     expect(after.albums[album!.id].views).toBe((before.albums[album!.id]?.views ?? 0) + 1);
   });
+
+  test("show view counts to visitors only while the setting is on", async ({ page, browser }) => {
+    await loginAsDevAdmin(page);
+    const slug = `public-views-${Date.now()}`;
+    const albums = (await (await page.request.get("/api/albums")).json()) as {
+      id: number;
+      slug: string;
+      photo_count: number;
+    }[];
+    const album = albums.find((item) => item.photo_count >= 1);
+    test.skip(!album, "Needs an album with a photo");
+    const [image] = (await (await page.request.get(`/api/albums/${album!.id}/images`)).json()) as { id: number }[];
+    const created = await page.request.post("/api/posts", {
+      data: { title: slug, slug, markdown: `Words.\n\n[[album:${album!.slug}]]`, status: "published" }
+    });
+    expect(created.status()).toBe(201);
+    const { id } = (await created.json()) as { id: number };
+    await page.request.post("/api/content-metrics", { data: { type: "image_view", imageId: image.id } });
+
+    const visitor = await (await browser.newContext()).newPage();
+    const setPublic = async (value: "true" | "false") => {
+      await page.goto("/admin/settings");
+      const toggle = page.getByRole("switch", { name: "Show view counts to visitors" });
+      await expect(toggle).toBeVisible();
+      if ((await toggle.getAttribute("aria-checked")) !== value) await toggle.click();
+      await page.locator("#settings-save-btn").click();
+      await expect(page.getByText(/Settings saved at/)).toBeVisible();
+    };
+    const views = visitor.locator("main").getByText(/^[\d,]+ views?$/);
+    const photo = visitor.getByRole("dialog").getByText(/^[\d,]+ views?$/);
+    const thumbnail = visitor.locator("article > div > div.relative > button").first();
+
+    try {
+      await setPublic("false");
+      await visitor.goto(`/posts/${slug}`);
+      await expect.poll(async () => (await readMetrics(page)).posts[id]?.views).toBe(1);
+      await visitor.reload();
+      await expect(visitor.getByText("1 min read")).toBeVisible();
+      await expect(views).toHaveCount(0);
+      await visitor.goto(`/albums/${album!.slug}`);
+      await thumbnail.click();
+      await expect(visitor.getByRole("dialog")).toBeVisible();
+      await expect(photo).toHaveCount(0);
+
+      await setPublic("true");
+      await visitor.goto(`/posts/${slug}`);
+      await expect(views.first()).toBeVisible();
+      await thumbnail.click();
+      await expect(photo).toBeVisible();
+      await visitor.goto(`/albums/${album!.slug}`);
+      await expect(views.first()).toBeVisible();
+      await thumbnail.click();
+      await expect(photo).toBeVisible();
+
+      await setPublic("false");
+      await visitor.goto(`/albums/${album!.slug}`);
+      await expect(visitor.getByText(/^\d+ photos?$/)).toBeVisible();
+      await expect(views).toHaveCount(0);
+    } finally {
+      await page.request.put("/api/settings", { data: { key: "public_view_counts", value: "false" } });
+      await page.request.delete(`/api/posts/${id}`);
+      await visitor.context().close();
+    }
+  });
 });
