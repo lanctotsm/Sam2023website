@@ -1,7 +1,8 @@
 import Link from "next/link";
 import AdminQuickActions from "@/components/admin/AdminQuickActions";
+import LocalGoLiveTime from "@/components/admin/LocalGoLiveTime";
 import { getAuthUser } from "@/lib/api-utils";
-import { formatIsoDateTime, isLivePost, isScheduledPost } from "@/lib/post-publish";
+import { isLivePost, isScheduledPost } from "@/lib/post-publish";
 import { getContentCounts } from "@/services/content-stats";
 import { getAllPosts } from "@/services/posts";
 
@@ -88,7 +89,7 @@ export default async function AdminDashboardPage() {
                     </span>
                     {scheduled && post.publishedAt && (
                       <p className="mt-1 text-sm text-olive dark:text-dark-muted">
-                        Goes live {formatIsoDateTime(post.publishedAt)}
+                        Goes live <LocalGoLiveTime iso={post.publishedAt} />
                       </p>
                     )}
                   </div>
