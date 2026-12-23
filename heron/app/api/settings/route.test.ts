@@ -133,15 +133,24 @@ describe("SETTINGS /api/settings", () => {
             expect(updateSettings).toHaveBeenCalledWith({ color_scheme: "ocean" });
         });
 
-        it("falls unknown color_scheme values back to desert", async () => {
+        it("keeps a custom color_scheme id and falls invalid values back to desert", async () => {
             vi.mocked(getAuthUser).mockResolvedValue(MOCK_AUTH_USER as never);
-            const res = await PUT(
+            const custom = await PUT(
                 jsonRequest("PUT", "http://localhost:3000/api/settings", {
                     key: "color_scheme",
-                    value: "neon"
+                    value: "north-studio"
                 })
             );
-            expect(res.status).toBe(200);
+            expect(custom.status).toBe(200);
+            expect(updateSetting).toHaveBeenCalledWith("color_scheme", "north-studio");
+
+            const invalid = await PUT(
+                jsonRequest("PUT", "http://localhost:3000/api/settings", {
+                    key: "color_scheme",
+                    value: "Neon!"
+                })
+            );
+            expect(invalid.status).toBe(200);
             expect(updateSetting).toHaveBeenCalledWith("color_scheme", "desert");
         });
 

@@ -64,7 +64,27 @@ test.describe("Admin settings UI", () => {
                 getComputedStyle(document.documentElement).getPropertyValue("--color-canvas").trim()
             );
             expect(canvas.toLowerCase()).toBe("#f0f9ff");
+
+            await page.goto("/admin/settings");
+            await page.locator("#settings-color-scheme-ocean").click();
+            await expect(page.getByRole("heading", { name: "Edit Ocean" })).toBeVisible();
+            await page.locator("#settings-color-scheme-token-canvas").fill("#112233");
+            const schemeSaved = page.waitForResponse(
+                (response) => response.url().includes("/api/color-schemes/ocean") && response.request().method() === "PUT"
+            );
+            await page.locator("#settings-color-scheme-save").click();
+            expect((await schemeSaved).ok()).toBeTruthy();
+
+            await page.goto("/");
+            const editedCanvas = await page.evaluate(() =>
+                getComputedStyle(document.documentElement).getPropertyValue("--color-canvas").trim()
+            );
+            expect(editedCanvas.toLowerCase()).toBe("#112233");
         } finally {
+            const resetOcean = await page.request.put("/api/color-schemes/ocean", {
+                data: { reset: true }
+            });
+            expect(resetOcean.ok()).toBeTruthy();
             const restored = await page.request.put("/api/settings", {
                 data: { key: "color_scheme", value: value || "desert" }
             });

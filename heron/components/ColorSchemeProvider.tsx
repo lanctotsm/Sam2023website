@@ -1,20 +1,17 @@
-import { getSetting } from "@/services/settings";
-import {
-    COLOR_SCHEME_SETTING,
-    buildColorSchemeCss,
-    parseColorSchemeId,
-} from "@/lib/colorSchemes";
+import { buildColorSchemeCss } from "@/lib/colorSchemes";
+import { resolveActiveColorScheme } from "@/services/colorSchemes";
 
 export default async function ColorSchemeProvider() {
-    const schemeId = parseColorSchemeId(await getSetting(COLOR_SCHEME_SETTING));
+    const scheme = await resolveActiveColorScheme();
     return (
         <style
             id="heron-color-scheme"
-            dangerouslySetInnerHTML={{ __html: buildColorSchemeCss(schemeId) }}
+            dangerouslySetInnerHTML={{ __html: buildColorSchemeCss(scheme) }}
         />
     );
 }
 
 export async function getActiveColorSchemeId() {
-    return parseColorSchemeId(await getSetting(COLOR_SCHEME_SETTING));
+    const scheme = await resolveActiveColorScheme();
+    return scheme.id;
 }

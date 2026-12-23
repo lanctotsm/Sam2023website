@@ -157,6 +157,16 @@ export const settings = sqliteTable("settings", {
   updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`)
 });
 
+export const colorSchemes = sqliteTable("color_schemes", {
+  id: text("id").primaryKey(),
+  label: text("label").notNull(),
+  description: text("description").notNull().default(""),
+  tokens: text("tokens", { mode: "json" }).$type<Record<string, string>>().notNull(),
+  builtin: integer("builtin", { mode: "boolean" }).notNull().default(false),
+  sortOrder: integer("sort_order").notNull().default(0),
+  updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`)
+});
+
 export const contactMessages = sqliteTable(
   "contact_messages",
   {

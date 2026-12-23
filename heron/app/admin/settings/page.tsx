@@ -21,6 +21,9 @@ import NavStyleEditor from "@/components/NavStyleEditor";
 import ColorSchemePicker from "@/components/ColorSchemePicker";
 import {
     DEFAULT_COLOR_SCHEME_ID,
+    getBuiltinColorScheme,
+    listBuiltinColorSchemes,
+    type ColorScheme,
     type ColorSchemeId,
 } from "@/lib/colorSchemes";
 import { applyColorSchemePreview } from "@/lib/colorSchemePreview";
@@ -146,6 +149,7 @@ export default function AdminSettingsPage() {
 
     // Named color scheme template
     const [colorScheme, setColorScheme] = useState<ColorSchemeId>(DEFAULT_COLOR_SCHEME_ID);
+    const [colorSchemes, setColorSchemes] = useState<ColorScheme[]>(listBuiltinColorSchemes());
 
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -160,16 +164,22 @@ export default function AdminSettingsPage() {
         navStyles: JSON.stringify(defaultNavStyle),
         colorScheme: DEFAULT_COLOR_SCHEME_ID,
     });
+    const colorSchemesRef = useRef<ColorScheme[]>(listBuiltinColorSchemes());
 
     // ── Load ────────────────────────────────────────────────────────────────────
     useEffect(() => {
         (async () => {
             try {
-                const data = await apiFetch<Record<string, string>>(
-                    "/settings?keys=site_title,footer_text,front_page,posts_page,page_styles,nav_styles,color_scheme,ai_alt_text_enabled,resume_publish_email,public_view_counts",
-                    { cache: "no-store" }
-                );
+                const [data, schemes] = await Promise.all([
+                    apiFetch<Record<string, string>>(
+                        "/settings?keys=site_title,footer_text,front_page,posts_page,page_styles,nav_styles,color_scheme,ai_alt_text_enabled,resume_publish_email,public_view_counts",
+                        { cache: "no-store" }
+                    ),
+                    apiFetch<ColorScheme[]>("/color-schemes", { cache: "no-store" }),
+                ]);
                 const loaded = readAdminSettingsForm(data);
+                setColorSchemes(schemes);
+                colorSchemesRef.current = schemes;
                 setSiteTitle(loaded.siteTitle);
                 setFooterText(loaded.footerText);
                 setAiAltTextEnabled(loaded.aiAltTextEnabled);
@@ -192,7 +202,10 @@ export default function AdminSettingsPage() {
             }
         })();
         return () => {
-            applyColorSchemePreview(savedStylesRef.current.colorScheme);
+            const saved = colorSchemesRef.current.find(
+                (scheme) => scheme.id === savedStylesRef.current.colorScheme
+            );
+            applyColorSchemePreview(saved ?? getBuiltinColorScheme(DEFAULT_COLOR_SCHEME_ID));
         };
     }, []);
 
@@ -379,7 +392,16 @@ export default function AdminSettingsPage() {
                             />
                         </div>
                         
-                        <ColorSchemePicker value={colorScheme} onChange={setColorScheme} />
+                        <ColorSchemePicker
+                            schemes={colorSchemes}
+                            value={colorScheme}
+                            onChange={setColorScheme}
+                            onSchemesChange={(next) => {
+                                setColorSchemes(next);
+                                colorSchemesRef.current = next;
+                            }}
+                            showToast={showToast}
+                        />
 
                         <NavStyleEditor
                             value={navStyles}
@@ -431,7 +453,16 @@ export default function AdminSettingsPage() {
                         Customize the background, typography, and colors for each section of your site. Content cards will remain opaque and readable. Leave fields blank to use theme defaults.
                     </p>
                     <div className="mb-6">
-                        <ColorSchemePicker value={colorScheme} onChange={setColorScheme} />
+                        <ColorSchemePicker
+                            schemes={colorSchemes}
+                            value={colorScheme}
+                            onChange={setColorScheme}
+                            onSchemesChange={(next) => {
+                                setColorSchemes(next);
+                                colorSchemesRef.current = next;
+                            }}
+                            showToast={showToast}
+                        />
                     </div>
                     <div className="grid gap-5">
                         <PageStyleEditor

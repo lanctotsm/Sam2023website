@@ -8,7 +8,7 @@ import TrafficBeacon from "@/components/TrafficBeacon";
 import ColorSchemeProvider, { getActiveColorSchemeId } from "@/components/ColorSchemeProvider";
 import { getSetting } from "@/services/settings";
 import { siteFontsClassName } from "@/lib/siteFonts";
-import { getColorScheme } from "@/lib/colorSchemes";
+import { resolveActiveColorScheme } from "@/services/colorSchemes";
 import { DEFAULT_SITE_TITLE, SITE_DESCRIPTION, SITE_NAME, SOCIAL_IMAGE, siteUrl } from "@/lib/site-metadata";
 
 // @next-codemod-ignore Cache Components adoption: this segment temporarily allows blocking.
@@ -57,7 +57,7 @@ export async function generateMetadata() {
 }
 
 export async function generateViewport() {
-  const scheme = getColorScheme(await getActiveColorSchemeId());
+  const scheme = await resolveActiveColorScheme();
   return {
     width: "device-width",
     initialScale: 1,

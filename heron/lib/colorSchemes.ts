@@ -9,9 +9,13 @@ export const COLOR_SCHEME_IDS = [
     "slate",
 ] as const;
 
-export type ColorSchemeId = (typeof COLOR_SCHEME_IDS)[number];
+export type BuiltinColorSchemeId = (typeof COLOR_SCHEME_IDS)[number];
+export type ColorSchemeId = string;
 
-export const DEFAULT_COLOR_SCHEME_ID: ColorSchemeId = "desert";
+export const DEFAULT_COLOR_SCHEME_ID: BuiltinColorSchemeId = "desert";
+
+const SCHEME_ID = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
 export type ColorSchemeTokens = {
     chestnut: string;
@@ -45,15 +49,42 @@ export type ColorScheme = {
     label: string;
     description: string;
     tokens: ColorSchemeTokens;
+    builtin: boolean;
 };
 
-const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+export const COLOR_SCHEME_TOKEN_FIELDS: { key: keyof ColorSchemeTokens; label: string; group: "light" | "dark" }[] = [
+    { key: "chestnut", label: "Primary", group: "light" },
+    { key: "chestnutDark", label: "Primary dark", group: "light" },
+    { key: "chestnutLight", label: "Primary light", group: "light" },
+    { key: "olive", label: "Secondary", group: "light" },
+    { key: "oliveDark", label: "Secondary dark", group: "light" },
+    { key: "oliveLight", label: "Secondary light", group: "light" },
+    { key: "desertTan", label: "Accent wash", group: "light" },
+    { key: "desertTanLight", label: "Accent wash light", group: "light" },
+    { key: "desertTanDark", label: "Accent wash dark", group: "light" },
+    { key: "caramel", label: "Highlight", group: "light" },
+    { key: "caramelLight", label: "Highlight light", group: "light" },
+    { key: "copper", label: "Link", group: "light" },
+    { key: "copperLight", label: "Link light", group: "light" },
+    { key: "canvas", label: "Page background", group: "light" },
+    { key: "surface", label: "Card surface", group: "light" },
+    { key: "surfaceHover", label: "Card hover", group: "light" },
+    { key: "hairline", label: "Border", group: "light" },
+    { key: "darkCanvas", label: "Page background", group: "dark" },
+    { key: "darkBg", label: "Dark background", group: "dark" },
+    { key: "darkSurface", label: "Card surface", group: "dark" },
+    { key: "darkSurfaceHover", label: "Card hover", group: "dark" },
+    { key: "darkHairline", label: "Border", group: "dark" },
+    { key: "darkText", label: "Text", group: "dark" },
+    { key: "darkMuted", label: "Muted text", group: "dark" },
+];
 
-export const COLOR_SCHEMES: Record<ColorSchemeId, ColorScheme> = {
+export const COLOR_SCHEMES: Record<BuiltinColorSchemeId, ColorScheme> = {
     desert: {
         id: "desert",
         label: "Desert",
         description: "Warm chestnut, tan, and caramel.",
+        builtin: true,
         tokens: {
             chestnut: "#480903",
             chestnutDark: "#2a0502",
@@ -85,6 +116,7 @@ export const COLOR_SCHEMES: Record<ColorSchemeId, ColorScheme> = {
         id: "ink",
         label: "Ink",
         description: "Charcoal type on warm paper.",
+        builtin: true,
         tokens: {
             chestnut: "#1c1917",
             chestnutDark: "#0c0a09",
@@ -116,6 +148,7 @@ export const COLOR_SCHEMES: Record<ColorSchemeId, ColorScheme> = {
         id: "forest",
         label: "Forest",
         description: "Deep green with sage surfaces.",
+        builtin: true,
         tokens: {
             chestnut: "#14532d",
             chestnutDark: "#052e16",
@@ -147,6 +180,7 @@ export const COLOR_SCHEMES: Record<ColorSchemeId, ColorScheme> = {
         id: "ocean",
         label: "Ocean",
         description: "Navy and sky blue.",
+        builtin: true,
         tokens: {
             chestnut: "#0c4a6e",
             chestnutDark: "#082f49",
@@ -178,6 +212,7 @@ export const COLOR_SCHEMES: Record<ColorSchemeId, ColorScheme> = {
         id: "rose",
         label: "Rose",
         description: "Burgundy with blush paper.",
+        builtin: true,
         tokens: {
             chestnut: "#9f1239",
             chestnutDark: "#4c0519",
@@ -209,6 +244,7 @@ export const COLOR_SCHEMES: Record<ColorSchemeId, ColorScheme> = {
         id: "slate",
         label: "Slate",
         description: "Cool gray with a blue accent.",
+        builtin: true,
         tokens: {
             chestnut: "#1e293b",
             chestnutDark: "#0f172a",
@@ -238,17 +274,49 @@ export const COLOR_SCHEMES: Record<ColorSchemeId, ColorScheme> = {
     },
 };
 
-export function isColorSchemeId(value: string): value is ColorSchemeId {
+export function isBuiltinColorSchemeId(value: string): value is BuiltinColorSchemeId {
     return (COLOR_SCHEME_IDS as readonly string[]).includes(value);
 }
 
+export function isColorSchemeId(value: string): boolean {
+    return SCHEME_ID.test(value);
+}
+
 export function parseColorSchemeId(raw: string | null | undefined): ColorSchemeId {
-    const value = raw?.trim() ?? "";
+    const value = raw?.trim().toLowerCase() ?? "";
     return isColorSchemeId(value) ? value : DEFAULT_COLOR_SCHEME_ID;
 }
 
-export function getColorScheme(id: ColorSchemeId): ColorScheme {
+export function getBuiltinColorScheme(id: BuiltinColorSchemeId): ColorScheme {
     return COLOR_SCHEMES[id];
+}
+
+export function getColorScheme(id: ColorSchemeId): ColorScheme {
+    return isBuiltinColorSchemeId(id) ? COLOR_SCHEMES[id] : COLOR_SCHEMES[DEFAULT_COLOR_SCHEME_ID];
+}
+
+export function slugifyColorSchemeId(label: string): string {
+    const slug = label
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 48);
+    return slug || "custom";
+}
+
+export function parseColorSchemeTokens(raw: unknown): ColorSchemeTokens | null {
+    if (!raw || typeof raw !== "object") return null;
+    const source = raw as Record<string, unknown>;
+    const tokens = {} as ColorSchemeTokens;
+    for (const field of COLOR_SCHEME_TOKEN_FIELDS) {
+        const value = source[field.key];
+        if (typeof value !== "string" || !HEX_COLOR.test(value.trim())) {
+            return null;
+        }
+        tokens[field.key] = value.trim().toLowerCase();
+    }
+    return tokens;
 }
 
 function hexToRgb(hex: string): { r: number; g: number; b: number } | null {
@@ -307,12 +375,11 @@ function tokenDeclarations(tokens: ColorSchemeTokens): string {
     ].join(" ");
 }
 
-/** CSS that remaps the compiled theme tokens for a known scheme id. */
-export function buildColorSchemeCss(id: ColorSchemeId): string {
-    const scheme = getColorScheme(id);
+/** CSS that remaps the compiled theme tokens for a scheme. */
+export function buildColorSchemeCss(scheme: Pick<ColorScheme, "id" | "tokens">): string {
     return `html:root[data-color-scheme="${scheme.id}"] { ${tokenDeclarations(scheme.tokens)} }`;
 }
 
-export function listColorSchemes(): ColorScheme[] {
+export function listBuiltinColorSchemes(): ColorScheme[] {
     return COLOR_SCHEME_IDS.map((id) => COLOR_SCHEMES[id]);
 }
