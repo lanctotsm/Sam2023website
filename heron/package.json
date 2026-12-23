@@ -17,6 +17,7 @@
     "geo:us-states": "node scripts/build-us-state-db.mjs",
     "populate": "node scripts/populate-sample-data.mjs",
     "cleanup:orphan-s3": "tsx scripts/cleanup-orphan-s3.ts",
+    "cleanup:unused-images": "tsx scripts/cleanup-unused-images.ts",
     "test:e2e:deps": "bash scripts/ensure-e2e-deps.sh",
     "test:e2e:run": "playwright test",
     "test:e2e": "bash scripts/test-e2e.sh",
