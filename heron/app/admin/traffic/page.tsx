@@ -331,7 +331,7 @@ export default async function AdminTrafficPage({
   };
   const showVisitList = breakdown !== "state" || Boolean(report.state) || Boolean(visitorId) || Boolean(visitId);
   const visit = visitId ? getTrafficVisit(visitId) : null;
-  const filtered = Boolean(report.day || report.country || report.state || report.path || visitorId || visitId);
+  const hasReportFilters = Boolean(filters.day || filters.country || filters.state || filters.path || filters.visitor);
 
   return (
     <div className="grid min-w-0 gap-4">
@@ -343,11 +343,11 @@ export default async function AdminTrafficPage({
           device type, browser family, and external referrer host. Addresses and full browser strings are not stored.
           Visit detail and daily totals older than {report.retentionDays} days are deleted automatically.
         </p>
-        <TrafficFilterLinks filters={filters} filtered={filtered} />
+        <TrafficFilterLinks filters={filters} filtered={hasReportFilters || visitId !== null} />
         <TrafficBreakdownLinks filters={filters} />
       </section>
 
-      <TrafficStats report={report} showFilteredStats={Boolean(visitorId || (filtered && !visit))} />
+      <TrafficStats report={report} showFilteredStats={hasReportFilters} />
 
       {report.countryDataMissing ? (
         <p className="m-0 text-sm text-olive dark:text-dark-muted">

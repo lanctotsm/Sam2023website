@@ -1,7 +1,13 @@
 import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getTrafficReport, getTrafficVisit, listTrafficVisits, type TrafficReport } from "@/services/traffic";
+import {
+  getTrafficReport,
+  getTrafficVisit,
+  listTrafficVisits,
+  type TrafficReport,
+  type TrafficVisitDetail
+} from "@/services/traffic";
 import AdminTrafficPage from "./page";
 
 vi.mock("@/lib/api-utils", () => ({ getAuthUser: async () => ({ id: "admin" }) }));
@@ -42,6 +48,21 @@ const report: TrafficReport = {
   countryDataMissing: false,
   stateDataMissing: false,
   browserDataMissing: false
+};
+
+const visit: TrafficVisitDetail = {
+  id: 15,
+  visitorId,
+  country: "US",
+  state: "VA",
+  startedAt: `${day}T08:00:00.000Z`,
+  lastSeenAt: `${day}T08:00:00.000Z`,
+  landingPath: "/posts",
+  referrerHost: null,
+  device: "desktop",
+  browser: "chrome",
+  pageCount: 1,
+  pages: [{ id: 1, viewedAt: `${day}T08:00:00.000Z`, path: "/posts", country: "US", state: "VA" }]
 };
 
 async function render(params: Awaited<ComponentProps<typeof AdminTrafficPage>["searchParams"]> = {}) {
@@ -93,6 +114,34 @@ describe("admin traffic page", () => {
     expect(listTrafficVisits).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       range: 30, country: "US", ...filters
     }));
+  });
+
+  it.each([
+    { filter: "day", query: { day }, normalized: { day }, label: day },
+    { filter: "country", query: { country: "US" }, normalized: { country: "US" } },
+    { filter: "state", query: { state: "VA" }, normalized: { country: "US", state: "VA" } },
+    { filter: "path", query: { path: "/posts" }, normalized: { path: "/posts", visitors: null } },
+    { filter: "visitor", query: { visitor: visitorId }, normalized: { visitorId, visitors: null } }
+  ])("keeps the $filter summary when opening a visit", async ({ query, normalized, label = "Last 30 days" }) => {
+    vi.mocked(getTrafficReport).mockReturnValue({ ...report, views: 3, ...normalized });
+    vi.mocked(getTrafficVisit).mockReturnValue(visit);
+
+    const html = await render({ ...query, visit: "15" });
+
+    expect(html).toContain(">Visit 15</h3>");
+    expect(html).toContain(`>${label}</h3>`);
+    expect(html).toContain(">3</p>");
+    expect(html).not.toContain(">Today</h3>");
+    expect(html).not.toContain(">Last 90 days</h3>");
+  });
+
+  it("keeps sitewide summary cards and Clear filters when only a visit is open", async () => {
+    vi.mocked(getTrafficVisit).mockReturnValue(visit);
+    const html = await render({ visit: "15" });
+    expect(html).toContain(">Visit 15</h3>");
+    expect(html).toContain(">Today</h3>");
+    expect(html).toContain(">Last 90 days</h3>");
+    expect(links(html)).toContainEqual({ text: "Clear filters", href: "/admin/traffic", current: false });
   });
 
   it("uses normalized filters but clears the intended fields for each navigation link", async () => {
