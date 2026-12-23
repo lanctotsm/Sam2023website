@@ -75,7 +75,7 @@ export function PostImageSizeError({ options }: { options: SizeOptions }) {
 }
 
 export default function PostImageSizeControls({ options }: { options: SizeOptions }) {
-  const { presetId, isCustom, size, customValue, customUnit, applyPreset, applyCustom } = options;
+  const { presetId, isCustom, isInvalid, size, customValue, customUnit, applyPreset, applyCustom } = options;
   const { min, max } = IMAGE_SIZE_BOUNDS[customUnit];
 
   return (
@@ -129,11 +129,13 @@ export default function PostImageSizeControls({ options }: { options: SizeOption
           </div>
         </div>
       )}
-      <p className="mt-2 text-xs text-olive dark:text-dark-muted">
-        {size
-          ? `The image will display at ${imageDisplayCssWidth(size)} wide.`
-          : "The image will use the full content width."}
-      </p>
+      {!isInvalid && (
+        <p className="mt-2 text-xs text-olive dark:text-dark-muted">
+          {size
+            ? `The image will display at ${imageDisplayCssWidth(size)} wide.`
+            : "The image will use the full content width."}
+        </p>
+      )}
     </fieldset>
   );
 }

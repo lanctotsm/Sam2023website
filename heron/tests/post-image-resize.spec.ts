@@ -52,22 +52,26 @@ test.describe("Post image size and inline placement", () => {
     await expect(width).toHaveAttribute("max", "4000");
     await width.fill("2");
     await expect(dialog.getByText("Enter a width from 16px to 4000px.")).toBeVisible();
+    await expect(dialog.getByText("The image will use the full content width.")).toBeHidden();
     await dialog.getByLabel("Unit").selectOption("%");
     await expect(width).toHaveAttribute("min", "5");
     await expect(width).toHaveAttribute("max", "100");
     const percentError = dialog.getByText("Enter a width from 5% to 100%.");
     await expect(percentError).toBeVisible();
+    await expect(dialog.getByText("The image will use the full content width.")).toBeHidden();
     const apply = dialog.getByRole("button", { name: "Apply size" });
     await apply.click();
     await expect(dialog).toBeVisible();
     await expect(editor).toHaveValue(markdown);
 
     await dialog.getByRole("button", { name: "Full width" }).click();
+    await expect(dialog.getByText("The image will use the full content width.")).toBeVisible();
     await dialog.getByRole("radio", { name: /Inline with text/ }).check();
     await expect(dialog.getByText("The image will display at 240px wide.")).toBeVisible();
     await dialog.getByRole("button", { name: "Custom" }).click();
     await expect(width).toHaveValue("2");
     await expect(percentError).toBeHidden();
+    await expect(dialog.getByText("The image will use the full content width.")).toBeHidden();
     await width.fill("42");
     await expect(dialog.getByText("The image will display at 42% wide.")).toBeVisible();
     await apply.click();
