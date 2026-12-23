@@ -136,12 +136,72 @@ export function readTrafficVisitorCookie(cookieHeader: string | null): string | 
   return null;
 }
 
+export const TRAFFIC_DEVICES = ["desktop", "mobile", "tablet"] as const;
+export const TRAFFIC_BROWSERS = [
+  "chrome",
+  "safari",
+  "firefox",
+  "edge",
+  "opera",
+  "samsung",
+  "other",
+  "unknown"
+] as const;
+
+export type TrafficDevice = (typeof TRAFFIC_DEVICES)[number];
+export type TrafficBrowser = (typeof TRAFFIC_BROWSERS)[number];
+
+const DEVICE_SET = new Set<string>(TRAFFIC_DEVICES);
+const BROWSER_SET = new Set<string>(TRAFFIC_BROWSERS);
+
 /** Coarse device class only. The full user agent is discarded. */
-export function trafficDevice(userAgent: string | null): "mobile" | "desktop" {
-  if (userAgent && /mobile|android|iphone|ipad|ipod/i.test(userAgent)) {
+export function trafficDevice(userAgent: string | null): TrafficDevice {
+  if (!userAgent) {
+    return "desktop";
+  }
+  if (/ipad|tablet|playbook|silk/i.test(userAgent) || (/android/i.test(userAgent) && !/mobile/i.test(userAgent))) {
+    return "tablet";
+  }
+  if (/mobile|android|iphone|ipod/i.test(userAgent)) {
     return "mobile";
   }
   return "desktop";
+}
+
+/** Browser family only. The full user agent is discarded. */
+export function trafficBrowser(userAgent: string | null): TrafficBrowser {
+  if (!userAgent) {
+    return "unknown";
+  }
+  if (/edg(?:e|a|ios)?\//i.test(userAgent)) {
+    return "edge";
+  }
+  if (/opr\/|opera/i.test(userAgent)) {
+    return "opera";
+  }
+  if (/samsungbrowser\//i.test(userAgent)) {
+    return "samsung";
+  }
+  if (/firefox\/|fxios\//i.test(userAgent)) {
+    return "firefox";
+  }
+  if (/chrome\/|crios\/|chromium\//i.test(userAgent)) {
+    return "chrome";
+  }
+  if (/safari\//i.test(userAgent)) {
+    return "safari";
+  }
+  return "other";
+}
+
+export function normalizeTrafficDevice(value: string | null | undefined): TrafficDevice | "unknown" {
+  const device = (value || "").trim().toLowerCase();
+  return DEVICE_SET.has(device) ? (device as TrafficDevice) : "unknown";
+}
+
+export function normalizeTrafficBrowser(value: string | null | undefined): TrafficBrowser {
+  const browser = (value || "").trim().toLowerCase();
+  return BROWSER_SET.has(browser) ? (browser as TrafficBrowser) : "unknown";
 }
 
 /** Store an external referrer host. Same-site and invalid values are dropped. */

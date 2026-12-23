@@ -87,6 +87,8 @@ describe("recordTrafficHit", () => {
     sqlite.prepare("INSERT INTO traffic_paths_daily (day, path, views) VALUES (?, ?, 4)").run("2026-09-01", "/");
     sqlite.prepare("INSERT INTO traffic_countries_daily (day, country, views, visitors) VALUES (?, ?, 4, 2)").run("2026-09-01", "CN");
     sqlite.prepare("INSERT INTO traffic_country_paths_daily (day, country, path, views) VALUES (?, ?, ?, 4)").run("2026-09-01", "CN", "/");
+    sqlite.prepare("INSERT INTO traffic_states_daily (day, state, views, visitors) VALUES (?, ?, 4, 2)").run("2026-09-01", "CA");
+    sqlite.prepare("INSERT INTO traffic_state_paths_daily (day, state, path, views) VALUES (?, ?, ?, 4)").run("2026-09-01", "CA", "/");
     sqlite.prepare("INSERT INTO traffic_visitors (day, visitor_hash) VALUES (?, ?)").run("2026-12-20", "oldhash");
     sqlite
       .prepare(
@@ -116,6 +118,8 @@ describe("recordTrafficHit", () => {
     expect(sqlite.prepare("SELECT day FROM traffic_paths_daily WHERE day = ?").get("2026-09-01")).toBeUndefined();
     expect(sqlite.prepare("SELECT day FROM traffic_countries_daily WHERE day = ?").get("2026-09-01")).toBeUndefined();
     expect(sqlite.prepare("SELECT day FROM traffic_country_paths_daily WHERE day = ?").get("2026-09-01")).toBeUndefined();
+    expect(sqlite.prepare("SELECT day FROM traffic_states_daily WHERE day = ?").get("2026-09-01")).toBeUndefined();
+    expect(sqlite.prepare("SELECT day FROM traffic_state_paths_daily WHERE day = ?").get("2026-09-01")).toBeUndefined();
     expect(sqlite.prepare("SELECT day FROM traffic_visitors WHERE day = ?").get("2026-12-20")).toBeUndefined();
     expect(sqlite.prepare("SELECT id FROM traffic_visits WHERE id = ?").get(oldVisit.id)).toBeUndefined();
     expect(sqlite.prepare("SELECT id FROM traffic_page_views WHERE visit_id = ?").get(oldVisit.id)).toBeUndefined();
@@ -157,7 +161,65 @@ describe("recordTrafficHit", () => {
     const overview = traffic.getTrafficReport({ range: 7 }, now);
     expect(overview.countries.find((row) => row.country === "CN")?.views).toBe(2);
     expect(overview.countries.find((row) => row.country === "US")?.views).toBe(1);
+    expect(overview.states).toEqual([]);
+    expect(overview.devices.find((row) => row.device === "desktop")?.views).toBe(3);
+    expect(overview.browsers.find((row) => row.browser === "other")?.views).toBe(3);
+    expect(traffic.getTrafficReport({ country: "US", range: 7 }, now).states.find((row) => row.state === "CA")?.views).toBe(1);
+    expect(traffic.getTrafficReport({ country: "CN", range: 7 }, now).devices.find((row) => row.device === "desktop")?.views).toBe(2);
     expect(JSON.stringify(sqlite.prepare("SELECT * FROM traffic_countries_daily").all())).not.toContain("114.114");
+    sqlite.close();
+  });
+
+  it("stores U.S. state totals that can be drilled into by page", async () => {
+    const { traffic, sqlite } = await loadTraffic();
+    const now = new Date("2026-12-21T12:00:00.000Z");
+
+    traffic.recordTrafficHit({
+      path: "/",
+      address: "8.8.8.8",
+      userAgent: "Mozilla/5.0",
+      now
+    });
+    traffic.recordTrafficHit({
+      path: "/posts",
+      address: "8.8.8.8",
+      userAgent: "Mozilla/5.0",
+      now
+    });
+    traffic.recordTrafficHit({
+      path: "/",
+      address: "1.32.233.1",
+      userAgent: "Mozilla/5.0",
+      now
+    });
+    traffic.recordTrafficHit({
+      path: "/",
+      address: "114.114.114.114",
+      userAgent: "Mozilla/5.0",
+      now
+    });
+
+    const california = traffic.getTrafficReport({ state: "CA", range: 7 }, now);
+    expect(california.country).toBe("US");
+    expect(california.views).toBe(2);
+    expect(california.visitors).toBe(1);
+    expect(california.paths.map((row) => row.path).sort()).toEqual(["/", "/posts"]);
+
+    const californiaHome = traffic.getTrafficReport({ state: "CA", path: "/", range: 7 }, now);
+    expect(californiaHome.views).toBe(1);
+
+    const overview = traffic.getTrafficReport({ range: 7 }, now);
+    expect(overview.states).toEqual([]);
+    const unitedStates = traffic.getTrafficReport({ country: "US", range: 7 }, now);
+    expect(unitedStates.states.find((row) => row.state === "CA")?.views).toBe(2);
+    expect(unitedStates.states.find((row) => row.state === "VA")?.views).toBe(1);
+    expect(unitedStates.states.find((row) => row.state === "CN")).toBeUndefined();
+
+    const visits = traffic.listTrafficVisits({ state: "VA", range: 7 }, now);
+    expect(visits).toHaveLength(1);
+    expect(visits[0]?.country).toBe("US");
+    expect(visits[0]?.state).toBe("VA");
+    expect(JSON.stringify(sqlite.prepare("SELECT * FROM traffic_states_daily").all())).not.toContain("8.8.8");
     sqlite.close();
   });
 
@@ -195,6 +257,7 @@ describe("recordTrafficHit", () => {
     expect(visits[0]?.landingPath).toBe("/resume");
     expect(visits[1]?.pageCount).toBe(2);
     expect(visits[1]?.device).toBe("mobile");
+    expect(visits[1]?.browser).toBe("other");
     expect(visits[1]?.referrerHost).toBe("www.google.com");
     expect(visits[1]?.country).toBe("CN");
 
@@ -209,6 +272,53 @@ describe("recordTrafficHit", () => {
       pages: sqlite.prepare("SELECT * FROM traffic_page_views").all()
     });
     expect(stored).not.toContain("114.114");
+    expect(stored).not.toContain("iPhone");
+    sqlite.close();
+  });
+
+  it("stores coarse device and browser totals without the full user agent", async () => {
+    const { traffic, sqlite } = await loadTraffic();
+    const now = new Date("2026-12-21T12:00:00.000Z");
+
+    traffic.recordTrafficHit({
+      path: "/",
+      address: "203.0.113.10",
+      userAgent:
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+      now
+    });
+    traffic.recordTrafficHit({
+      path: "/posts",
+      address: "203.0.113.11",
+      userAgent:
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+      now
+    });
+    traffic.recordTrafficHit({
+      path: "/",
+      address: "203.0.113.12",
+      userAgent: "Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+      now
+    });
+
+    const overview = traffic.getTrafficReport({ range: 7 }, now);
+    expect(overview.devices.find((row) => row.device === "desktop")?.views).toBe(1);
+    expect(overview.devices.find((row) => row.device === "mobile")?.views).toBe(1);
+    expect(overview.devices.find((row) => row.device === "tablet")?.views).toBe(1);
+    expect(overview.browsers.find((row) => row.browser === "chrome")?.views).toBe(1);
+    expect(overview.browsers.find((row) => row.browser === "safari")?.views).toBe(2);
+
+    const posts = traffic.getTrafficReport({ path: "/posts", range: 7 }, now);
+    expect(posts.devices).toEqual([{ device: "mobile", views: 1, visitors: 1 }]);
+    expect(posts.browsers).toEqual([{ browser: "safari", views: 1, visitors: 1 }]);
+
+    const stored = JSON.stringify({
+      visits: sqlite.prepare("SELECT * FROM traffic_visits").all(),
+      pages: sqlite.prepare("SELECT * FROM traffic_page_views").all()
+    });
+    expect(stored).toContain("chrome");
+    expect(stored).toContain("safari");
+    expect(stored).not.toContain("Chrome/120");
     expect(stored).not.toContain("iPhone");
     sqlite.close();
   });

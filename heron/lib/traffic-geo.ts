@@ -18,7 +18,7 @@ function ensureLookup(): void {
   lookupReady = true;
 }
 
-function ipv4FromAddress(address: string): string | null {
+export function trafficIpv4FromAddress(address: string): string | null {
   const trimmed = address.trim().replace(/^\[|\]$/g, "");
   if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(trimmed)) {
     return trimmed;
@@ -54,7 +54,7 @@ export function normalizeTrafficCountry(raw: string | null | undefined): string 
 
 /** Resolve a country from the request address. The address itself is not stored. */
 export function lookupTrafficCountry(address: string): string {
-  const ipv4 = ipv4FromAddress(address);
+  const ipv4 = trafficIpv4FromAddress(address);
   if (!ipv4) {
     const compact = address.trim().toLowerCase();
     if (compact === "::1" || compact === "unknown" || compact.startsWith("fe80:") || compact.startsWith("fc") || compact.startsWith("fd")) {

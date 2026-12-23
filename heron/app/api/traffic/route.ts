@@ -12,6 +12,7 @@ import {
   readTrafficVisitorCookie
 } from "@/lib/traffic";
 import { lookupTrafficCountry } from "@/lib/traffic-geo";
+import { lookupTrafficState } from "@/lib/traffic-us-state";
 import { recordTrafficHit } from "@/services/traffic";
 
 const MAX_BODY_BYTES = 1024;
@@ -56,11 +57,13 @@ export async function POST(request: Request) {
 
   try {
     const address = clientAddress(request);
+    const country = lookupTrafficCountry(address);
     const recorded = recordTrafficHit({
       path: rawPath,
       address,
       userAgent,
-      country: lookupTrafficCountry(address),
+      country,
+      state: lookupTrafficState(address, country),
       visitorId,
       referrerHost: normalizeReferrerHost(referrer, request.headers.get("host"))
     });

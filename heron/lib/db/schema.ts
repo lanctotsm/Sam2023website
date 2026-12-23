@@ -204,23 +204,52 @@ export const trafficCountryPathsDaily = sqliteTable(
   })
 );
 
+export const trafficStatesDaily = sqliteTable(
+  "traffic_states_daily",
+  {
+    day: text("day").notNull(),
+    state: text("state").notNull(),
+    views: integer("views").notNull().default(0),
+    visitors: integer("visitors").notNull().default(0)
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.day, table.state] })
+  })
+);
+
+export const trafficStatePathsDaily = sqliteTable(
+  "traffic_state_paths_daily",
+  {
+    day: text("day").notNull(),
+    state: text("state").notNull(),
+    path: text("path").notNull(),
+    views: integer("views").notNull().default(0)
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.day, table.state, table.path] })
+  })
+);
+
 export const trafficVisits = sqliteTable(
   "traffic_visits",
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
     visitorId: text("visitor_id").notNull(),
     country: text("country").notNull(),
+    state: text("state"),
     startedAt: text("started_at").notNull(),
     lastSeenAt: text("last_seen_at").notNull(),
     landingPath: text("landing_path").notNull(),
     referrerHost: text("referrer_host"),
     device: text("device").notNull(),
+    browser: text("browser"),
     pageCount: integer("page_count").notNull().default(1)
   },
   (table) => ({
     visitorIdx: index("idx_traffic_visits_visitor").on(table.visitorId, table.lastSeenAt),
     startedIdx: index("idx_traffic_visits_started").on(table.startedAt),
     countryIdx: index("idx_traffic_visits_country").on(table.country, table.startedAt),
+    stateIdx: index("idx_traffic_visits_state").on(table.state, table.startedAt),
     lastSeenIdx: index("idx_traffic_visits_last_seen").on(table.lastSeenAt, table.id)
   })
 );
@@ -235,15 +264,19 @@ export const trafficPageViews = sqliteTable(
     viewedAt: text("viewed_at").notNull(),
     path: text("path").notNull(),
     country: text("country").notNull(),
+    state: text("state"),
     bucketPath: text("bucket_path"),
     bucketCountry: text("bucket_country"),
-    bucketCountryPath: text("bucket_country_path")
+    bucketCountryPath: text("bucket_country_path"),
+    bucketState: text("bucket_state"),
+    bucketStatePath: text("bucket_state_path")
   },
   (table) => ({
     visitIdx: index("idx_traffic_page_views_visit").on(table.visitId, table.id),
     viewedIdx: index("idx_traffic_page_views_viewed").on(table.viewedAt),
     pathIdx: index("idx_traffic_page_views_path").on(table.path, table.viewedAt),
     bucketPathIdx: index("idx_traffic_page_views_bucket_path").on(table.bucketPath, table.viewedAt),
-    bucketCountryIdx: index("idx_traffic_page_views_bucket_country").on(table.bucketCountry, table.viewedAt)
+    bucketCountryIdx: index("idx_traffic_page_views_bucket_country").on(table.bucketCountry, table.viewedAt),
+    bucketStateIdx: index("idx_traffic_page_views_bucket_state").on(table.bucketState, table.viewedAt)
   })
 );

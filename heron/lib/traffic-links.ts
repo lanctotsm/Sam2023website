@@ -1,12 +1,16 @@
 import type { TrafficRange } from "@/services/traffic";
 
+export type TrafficBreakdown = "state" | "visitor";
+
 export type TrafficLinkQuery = {
   range?: TrafficRange;
   day?: string | null;
   country?: string | null;
+  state?: string | null;
   path?: string | null;
   visit?: number | null;
   visitor?: string | null;
+  breakdown?: TrafficBreakdown | null;
 };
 
 export function trafficHref(query: TrafficLinkQuery): string {
@@ -20,6 +24,9 @@ export function trafficHref(query: TrafficLinkQuery): string {
   if (query.country) {
     params.set("country", query.country);
   }
+  if (query.state) {
+    params.set("state", query.state);
+  }
   if (query.path) {
     params.set("path", query.path);
   }
@@ -28,6 +35,9 @@ export function trafficHref(query: TrafficLinkQuery): string {
   }
   if (query.visitor) {
     params.set("visitor", query.visitor);
+  }
+  if (query.breakdown === "visitor") {
+    params.set("breakdown", "visitor");
   }
   const encoded = params.toString();
   return encoded ? `/admin/traffic?${encoded}` : "/admin/traffic";

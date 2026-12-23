@@ -97,8 +97,11 @@ test.describe("Admin settings UI", () => {
             expect((await saved).ok()).toBeTruthy();
 
             await page.goto("/");
-            await expect(page.getByText("Folded paper test", { exact: true })).toBeVisible();
-            await expect(page.locator("main svg.lucide-origami")).toBeVisible();
+            // Streamed content briefly exists in a hidden container outside <main>
+            // before React moves it into place, so a page-wide match can find two.
+            const main = page.locator("#main-content");
+            await expect(main.getByText("Folded paper test", { exact: true })).toBeVisible();
+            await expect(main.locator("svg.lucide-origami")).toBeVisible();
         } finally {
             const restored = await page.request.put("/api/settings", {
                 data: { key: "front_page", value: value ?? "" }

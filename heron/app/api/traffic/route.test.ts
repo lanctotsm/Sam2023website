@@ -42,6 +42,7 @@ describe("POST /api/traffic", () => {
       address: "203.0.113.10",
       userAgent: "Mozilla/5.0",
       country: "XX",
+      state: null,
       visitorId: "2f1c0a6e-4b7d-4c91-9a2e-7d5f1b8c3a10",
       referrerHost: "www.google.com"
     });

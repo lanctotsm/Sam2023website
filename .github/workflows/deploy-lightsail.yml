@@ -272,6 +272,9 @@ jobs:
           rsync -az --delete -e "ssh $SSH_OPTS" heron/public/            lightsail:/opt/heron-cms/public
           rsync -az --delete -e "ssh $SSH_OPTS" heron/drizzle/           lightsail:/opt/heron-cms/drizzle
           rsync -az --delete -e "ssh $SSH_OPTS" heron/scripts/           lightsail:/opt/heron-cms/scripts/
+          # U.S. state lookup data is read from disk at runtime. Overlay it in
+          # case standalone tracing misses the binary database file.
+          rsync -az --delete -e "ssh $SSH_OPTS" heron/geo/               lightsail:/opt/heron-cms/geo/
           # Typst template + fonts for the resume PDF. Next's standalone output
           # does not trace this directory; without this sync the PDF renders in
           # dev and silently fails in production.

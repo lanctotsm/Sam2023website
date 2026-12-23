@@ -9,6 +9,7 @@ import { TextBlockSectionEditor } from "@/components/home/editors/TextBlockSecti
 import { CardGridSectionEditor } from "@/components/home/editors/CardGridSectionEditor";
 import { TagListSectionEditor } from "@/components/home/editors/TagListSectionEditor";
 import { ContactSectionEditor } from "@/components/home/editors/ContactSectionEditor";
+import { RecentChangesSectionEditor } from "@/components/home/editors/RecentChangesSectionEditor";
 
 type SectionEditorComponent = ComponentType<SectionEditorProps<HomeSectionTemplateData>>;
 
@@ -49,5 +50,11 @@ export const HOME_SECTION_REGISTRY: Record<HomeSectionTemplateId, HomeSectionTem
         label: HOME_SECTION_TEMPLATE_DEFS.contact.label,
         description: HOME_SECTION_TEMPLATE_DEFS.contact.description,
         Editor: ContactSectionEditor as SectionEditorComponent,
+    },
+    "recent-changes": {
+        id: "recent-changes",
+        label: HOME_SECTION_TEMPLATE_DEFS["recent-changes"].label,
+        description: HOME_SECTION_TEMPLATE_DEFS["recent-changes"].description,
+        Editor: RecentChangesSectionEditor as SectionEditorComponent,
     },
 };
