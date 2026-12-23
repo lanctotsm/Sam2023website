@@ -14,6 +14,9 @@ jobs:
         working-directory: heron
     steps:
       - uses: actions/checkout@v5
+        with:
+          # Fetch the PR merge commit and its parents.
+          fetch-depth: 2
 
       - uses: actions/setup-node@v6
         with:
@@ -27,6 +30,10 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
 
       - run: npm run lint
+
+      - name: Check changed-file complexity
+        # The first parent is the base SHA used to create the tested merge.
+        run: npm run lint:complexity -- "HEAD^1"
 
       - run: npm run typecheck
 
