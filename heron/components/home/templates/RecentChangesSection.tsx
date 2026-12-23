@@ -19,11 +19,12 @@ type Props = {
 function AlbumPhotoStack({ item }: { item: RecentChangeItem }) {
     const keys = item.previewImageS3Keys.slice(0, 3);
     const frames = keys.length > 0 ? keys : [null];
+    const stackWidth = frames.length > 1 ? "w-[6.6rem]" : "w-[4.9rem]";
 
     return (
         <Link
             href={item.href}
-            className="relative mt-1 block h-[5.75rem] w-[6.4rem] shrink-0"
+            className={`relative mt-1 block h-[5.75rem] shrink-0 ${stackWidth}`}
             aria-label={`View album ${item.title}`}
         >
             {frames
@@ -34,7 +35,7 @@ function AlbumPhotoStack({ item }: { item: RecentChangeItem }) {
                         key={`${item.id}-${key ?? "empty"}-${index}`}
                         className="absolute left-0 top-2 block h-[4.75rem] w-[4.75rem] overflow-hidden rounded-lg border border-desert-tan-dark bg-desert-tan-dark shadow-sm dark:border-dark-muted dark:bg-dark-bg"
                         style={{
-                            transform: `translate(${index * 11}px, ${index * -7}px) rotate(${index * 4}deg)`,
+                            transform: `translate(${index * 14}px, ${index * -8}px) rotate(${index * 5}deg)`,
                             zIndex: frames.length - index,
                         }}
                     >
@@ -74,7 +75,7 @@ export function RecentChangesSectionView({ data, items }: Props) {
                     </p>
                 </div>
             ) : (
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid items-start gap-3 sm:grid-cols-2">
                     {visible.map((item) => (
                         <article
                             key={`${item.kind}-${item.id}`}
