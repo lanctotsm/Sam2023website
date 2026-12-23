@@ -95,6 +95,31 @@ describe("post saves against SQLite", () => {
     expect(revalidatePublicContent).toHaveBeenCalledTimes(3);
   });
 
+  it("stamps publish_now with the server clock and keeps the date of a live post", async () => {
+    const { POST } = await import("./route");
+    const { PUT } = await import("./[postID]/route");
+    const publishNow = { ...post, publish_now: true };
+    const setPublishedAt = (value: string) =>
+      sqlite.prepare("UPDATE posts SET status = 'published', published_at = ? WHERE id = 1").run(value);
+    const expectServerNow = (value: string, startedAt: number) => {
+      expect(Date.parse(value)).toBeGreaterThanOrEqual(startedAt);
+      expect(Date.parse(value)).toBeLessThanOrEqual(Date.now());
+    };
+
+    const startedAt = Date.now();
+    const created = await POST(jsonRequest("POST", "http://x", { ...publishNow, slug: "fresh" }));
+    expect(created.status).toBe(201);
+    expectServerNow((await created.json()).published_at, startedAt);
+
+    setPublishedAt("2099-01-01T00:00:00.000Z");
+    const scheduled = await PUT(jsonRequest("PUT", "http://x", publishNow), params);
+    expectServerNow((await scheduled.json()).published_at, startedAt);
+
+    setPublishedAt("2026-01-01T00:00:00.000Z");
+    const live = await PUT(jsonRequest("PUT", "http://x", publishNow), params);
+    expect((await live.json()).published_at).toBe("2026-01-01T00:00:00.000Z");
+  });
+
   it("returns a conflict for duplicate slugs without changing either post", async () => {
     sqlite.exec("INSERT INTO posts (title, slug, markdown, created_by) VALUES ('Second', 'second', 'Body', 1)");
     const { POST } = await import("./route");

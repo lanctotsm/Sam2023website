@@ -5,6 +5,8 @@ export type PostWriteData = {
   markdown: string;
   status: "draft" | "published" | "archived";
   publishedAt: string | null;
+  /** Stamp publication with the server clock, which also decides public visibility. */
+  publishNow?: boolean;
   metadata: Record<string, string> | null;
   /** Omitted on update means keep the existing image relationships. */
   inlineImageIds?: number[];
@@ -36,7 +38,7 @@ export function parsePostInput(payload: unknown): PostInputResult {
   const invalid = (error: string): PostInputResult => ({ ok: false, error });
   if (!isRecord(payload)) return invalid("post must be a JSON object");
 
-  const { title, slug, markdown, summary, status, published_at, metadata, inline_image_ids } = payload;
+  const { title, slug, markdown, summary, status, published_at, publish_now, metadata, inline_image_ids } = payload;
   if (
     typeof title !== "string" || !title.trim() ||
     typeof slug !== "string" || !slug.trim() ||
@@ -62,6 +64,13 @@ export function parsePostInput(payload: unknown): PostInputResult {
     if (!publishedAt) return invalid("published_at must be a valid ISO timestamp with a timezone");
   }
 
+  if (publish_now !== undefined && typeof publish_now !== "boolean") {
+    return invalid("publish_now must be a boolean");
+  }
+  if (publish_now && (normalizedStatus !== "published" || publishedAt)) {
+    return invalid("publish_now requires published status and no published_at");
+  }
+
   if (metadata !== undefined && metadata !== null && (
     !isRecord(metadata) || Object.values(metadata).some((value) => typeof value !== "string")
   )) return invalid("metadata must be an object with string values");
@@ -83,6 +92,7 @@ export function parsePostInput(payload: unknown): PostInputResult {
       summary: typeof summary === "string" ? summary.trim() : "",
       status: normalizedStatus,
       publishedAt,
+      publishNow: publish_now,
       metadata: metadata == null ? null : metadata as Record<string, string>,
       inlineImageIds
     }

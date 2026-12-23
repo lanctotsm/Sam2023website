@@ -7,9 +7,15 @@ import type {
     ContactSectionData,
     HomeSectionTemplateData,
     HomeSectionTemplateId,
+    RecentChangesSectionData,
     TagItem,
     TagListSectionData,
     TextBlockSectionData,
+} from "./types";
+import {
+    DEFAULT_RECENT_CHANGES_LIMIT,
+    MAX_RECENT_CHANGES_LIMIT,
+    MIN_RECENT_CHANGES_LIMIT,
 } from "./types";
 
 export type HomeSectionTemplateDefinition = {
@@ -69,6 +75,16 @@ export const HOME_SECTION_TEMPLATE_DEFS: Record<HomeSectionTemplateId, HomeSecti
             links: [],
         }),
         sanitize: (raw, fb) => sanitizeContactData(raw, fb as ContactSectionData),
+    },
+    "recent-changes": {
+        id: "recent-changes",
+        label: "What's new",
+        description: "Newest posts and albums, limited by count rather than a date window.",
+        defaultData: () => ({
+            heading: "What's new",
+            limit: DEFAULT_RECENT_CHANGES_LIMIT,
+        }),
+        sanitize: (raw, fb) => sanitizeRecentChangesData(raw, fb as RecentChangesSectionData),
     },
 };
 
@@ -204,6 +220,32 @@ function sanitizeTagListData(raw: unknown, fallback: TagListSectionData): TagLis
     return {
         heading: typeof r.heading === "string" ? r.heading : fallback.heading,
         items: sanitizeTagItems(r.items, fallback.items),
+    };
+}
+
+function sanitizeRecentChangesLimit(value: unknown, fallback: number): number {
+    const numeric = typeof value === "number" ? value : typeof value === "string" ? Number(value) : NaN;
+    if (!Number.isFinite(numeric)) return fallback;
+    const rounded = Math.round(numeric);
+    if (rounded < MIN_RECENT_CHANGES_LIMIT) return MIN_RECENT_CHANGES_LIMIT;
+    if (rounded > MAX_RECENT_CHANGES_LIMIT) return MAX_RECENT_CHANGES_LIMIT;
+    return rounded;
+}
+
+function sanitizeRecentChangesData(
+    raw: unknown,
+    fallback: RecentChangesSectionData
+): RecentChangesSectionData {
+    if (!raw || typeof raw !== "object") return { ...fallback };
+    const r = raw as Record<string, unknown>;
+    return {
+        heading:
+            typeof r.heading === "string"
+                ? r.heading === "Recent changes"
+                    ? "What's new"
+                    : r.heading
+                : fallback.heading,
+        limit: sanitizeRecentChangesLimit(r.limit, fallback.limit),
     };
 }
 

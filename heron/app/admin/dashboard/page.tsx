@@ -1,8 +1,10 @@
 import Link from "next/link";
 import AdminQuickActions from "@/components/admin/AdminQuickActions";
+import LocalGoLiveTime from "@/components/admin/LocalGoLiveTime";
 import { getAuthUser } from "@/lib/api-utils";
 import { formatMinutesRead, formatViews } from "@/lib/content-metrics";
 import { getContentMetricTotals } from "@/services/content-metrics";
+import { isLivePost, isScheduledPost } from "@/lib/post-publish";
 import { getContentCounts } from "@/services/content-stats";
 import { getAllPosts } from "@/services/posts";
 
@@ -58,42 +60,54 @@ export default async function AdminDashboardPage() {
           <p className="mt-2 text-olive dark:text-dark-muted">No posts yet.</p>
         ) : (
           <div className="mt-4 grid gap-3">
-            {recentPosts.map((post) => (
-              <div key={post.id} className="flex items-start justify-between gap-4">
-                <div className="min-w-0 flex-1">
-                  <h4 className="mb-1 text-lg text-chestnut dark:text-dark-text">{post.title}</h4>
-                  <div className="flex flex-wrap gap-2">
-                    <Link
-                      href={`/admin/posts?edit=${post.id}`}
-                      className="text-sm font-medium text-copper hover:text-chestnut dark:text-caramel-light dark:hover:text-desert-tan"
-                    >
-                      Edit
-                    </Link>
-                    {post.status === "published" && (
+            {recentPosts.map((post) => {
+              const scheduled = isScheduledPost(post.status, post.publishedAt);
+              const live = isLivePost(post.status, post.publishedAt);
+              const displayStatus = scheduled ? "scheduled" : post.status;
+              return (
+                <div key={post.id} className="flex items-start justify-between gap-4">
+                  <div className="min-w-0 flex-1">
+                    <h4 className="mb-1 text-lg text-chestnut dark:text-dark-text">{post.title}</h4>
+                    <div className="flex flex-wrap gap-2">
                       <Link
-                        href={`/posts/${post.slug}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                        href={`/admin/posts?edit=${post.id}`}
                         className="text-sm font-medium text-copper hover:text-chestnut dark:text-caramel-light dark:hover:text-desert-tan"
                       >
-                        View →
+                        Edit
                       </Link>
+                      {live && (
+                        <Link
+                          href={`/posts/${post.slug}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-sm font-medium text-copper hover:text-chestnut dark:text-caramel-light dark:hover:text-desert-tan"
+                        >
+                          View →
+                        </Link>
+                      )}
+                    </div>
+                    <span
+                      className={`mt-1 inline-block rounded-full px-2.5 py-1 text-xs font-semibold uppercase ${
+                        live
+                          ? "bg-[#3a7a3a] text-white"
+                          : scheduled
+                            ? "bg-blue-600 text-white"
+                            : post.status === "draft"
+                              ? "bg-olive text-white"
+                              : "bg-desert-tan-dark text-chestnut dark:bg-dark-muted dark:text-dark-text"
+                      }`}
+                    >
+                      {displayStatus}
+                    </span>
+                    {scheduled && post.publishedAt && (
+                      <p className="mt-1 text-sm text-olive dark:text-dark-muted">
+                        Goes live <LocalGoLiveTime iso={post.publishedAt} />
+                      </p>
                     )}
                   </div>
-                  <span
-                    className={`mt-1 inline-block rounded-full px-2.5 py-1 text-xs font-semibold uppercase ${
-                      post.status === "published"
-                        ? "bg-[#3a7a3a] text-white"
-                        : post.status === "draft"
-                          ? "bg-olive text-white"
-                          : "bg-desert-tan-dark text-chestnut dark:bg-dark-muted dark:text-dark-text"
-                    }`}
-                  >
-                    {post.status}
-                  </span>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
         <Link href="/admin/posts" className="mt-4 inline-block font-medium text-copper hover:text-chestnut dark:text-caramel-light dark:hover:text-desert-tan">

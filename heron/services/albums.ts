@@ -42,6 +42,41 @@ export async function getAllAlbums() {
     .orderBy(desc(albums.createdAt));
 }
 
+/** First few thumbnail keys per album, in gallery order, for stacked previews. */
+export async function getAlbumPreviewKeys(perAlbum = 3): Promise<Record<string, string[]>> {
+  const db = getDb();
+  const previewSubquery = db
+    .select({
+      albumId: albumImages.albumId,
+      s3KeyThumb: images.s3KeyThumb,
+      s3Key: images.s3Key,
+      rowNum: sql<number>`ROW_NUMBER() OVER (PARTITION BY ${albumImages.albumId} ORDER BY ${albumImages.sortOrder} ASC, ${images.id} ASC)`.as(
+        "row_num"
+      )
+    })
+    .from(albumImages)
+    .innerJoin(images, eq(albumImages.imageId, images.id))
+    .as("album_previews");
+
+  const rows = await db
+    .select({
+      albumId: previewSubquery.albumId,
+      previewKey: sql<string>`COALESCE(${previewSubquery.s3KeyThumb}, ${previewSubquery.s3Key})`,
+      rowNum: previewSubquery.rowNum
+    })
+    .from(previewSubquery)
+    .where(sql`${previewSubquery.rowNum} <= ${perAlbum}`)
+    .orderBy(previewSubquery.albumId, sql`${previewSubquery.rowNum}`);
+
+  const previews: Record<string, string[]> = {};
+  for (const row of rows) {
+    const key = String(row.albumId);
+    if (!previews[key]) previews[key] = [];
+    previews[key].push(row.previewKey);
+  }
+  return previews;
+}
+
 export async function getAlbumBySlug(slug: string) {
   const rows = await getDb().select().from(albums).where(eq(albums.slug, slug)).limit(1);
   return rows[0] || null;

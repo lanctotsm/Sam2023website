@@ -2,6 +2,7 @@
 
 import type { Post } from "@/lib/api";
 import { formatMinutesRead, formatViews, type ContentMetrics } from "@/lib/content-metrics";
+import { formatIsoDateTime, isScheduledPost } from "@/lib/post-publish";
 
 type AdminPostsListProps = {
   posts: Post[];
@@ -14,9 +15,8 @@ type AdminPostsListProps = {
 };
 
 function getPostDisplayStatus(post: Post) {
-  if (post.status !== "published") return post.status;
-  if (post.published_at && new Date(post.published_at) > new Date()) return "scheduled";
-  return "published";
+  if (isScheduledPost(post.status, post.published_at)) return "scheduled";
+  return post.status;
 }
 
 export default function AdminPostsList({
@@ -58,6 +58,11 @@ export default function AdminPostsList({
                     >
                       {displayStatus}
                     </span>
+                    {displayStatus === "scheduled" && post.published_at && (
+                      <span className="text-olive dark:text-dark-muted">
+                        Goes live {formatIsoDateTime(post.published_at)}
+                      </span>
+                    )}
                     <span className="text-olive dark:text-dark-muted">/{post.slug}</span>
                     {metrics && (
                       <span className="text-olive dark:text-dark-muted">
