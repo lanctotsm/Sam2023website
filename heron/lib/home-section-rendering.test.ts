@@ -14,7 +14,7 @@ function render(config: FrontPageSettings) {
 describe("public home section rendering", () => {
     it("renders the default sections and icons without an editor UI", () => {
         const html = render(parseFrontPageConfig(null));
-        expect(html).toContain("Samuel Lanctot");
+        expect(html).toContain("Your Name");
         expect(html).toContain("What&#x27;s new");
         expect(html).toContain("About Me");
         expect(html).toContain("What I Do");

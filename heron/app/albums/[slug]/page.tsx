@@ -5,7 +5,7 @@ import ManageAlbumLink from "@/components/ManageAlbumLink";
 import PublicViewCount from "@/components/PublicViewCount";
 import { getCachedAlbumImages, getCachedPublicAlbum } from "@/services/public-content";
 import { getPublicAlbumViews, getPublicImageViews } from "@/services/public-view-counts";
-import { publicPageMetadata } from "@/lib/site-metadata";
+import { getSiteIdentity, publicPageMetadataForSite } from "@/lib/siteIdentity";
 
 type PageProps = {
   params: Promise<{ slug: string }>;
@@ -15,9 +15,10 @@ export async function generateMetadata({ params }: PageProps) {
   const { slug } = await params;
   const album = await getCachedPublicAlbum(slug);
   if (!album) return {};
-  return publicPageMetadata({
-    title: `${album.title} — Samuel Lanctot`,
-    description: album.description || `A photo collection by Samuel Lanctot: ${album.title}.`,
+  const identity = await getSiteIdentity();
+  return publicPageMetadataForSite({
+    title: `${album.title} — ${identity.name}`,
+    description: album.description || `A photo collection: ${album.title}.`,
     path: `/albums/${encodeURIComponent(slug)}`
   });
 }

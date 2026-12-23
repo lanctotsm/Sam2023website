@@ -4,13 +4,16 @@ import { connection } from "next/server";
 import { buildImageUrl } from "@/lib/images";
 import PageStyleProvider from "@/components/PageStyleProvider";
 import { getCachedPublicAlbums } from "@/services/public-content";
-import { publicPageMetadata } from "@/lib/site-metadata";
+import { getSiteIdentity, publicPageMetadataForSite } from "@/lib/siteIdentity";
 
-export const metadata = publicPageMetadata({
-  title: "Photography — Samuel Lanctot",
-  description: "Photo collections from Samuel Lanctot's travels and everyday life.",
-  path: "/albums"
-});
+export async function generateMetadata() {
+  const identity = await getSiteIdentity();
+  return publicPageMetadataForSite({
+    title: `Photography — ${identity.name}`,
+    description: "Photo collections from travels and everyday life.",
+    path: "/albums"
+  });
+}
 
 export default function AlbumsPage() {
   return (

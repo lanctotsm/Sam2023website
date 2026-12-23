@@ -18,7 +18,7 @@ describe("RESUME /api/resume/export", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         vi.mocked(getResume).mockResolvedValue(
-            sanitizeResumeDocument({ basics: { name: "Sam Lanctot" } })
+            sanitizeResumeDocument({ basics: { name: "Alex Rivera" } })
         );
         vi.mocked(getSetting).mockResolvedValue(null);
     });
@@ -27,7 +27,7 @@ describe("RESUME /api/resume/export", () => {
         const res = await GET();
         expect(res.status).toBe(200);
         expect(res.headers.get("Content-Disposition")).toBe(
-            'attachment; filename="sam-lanctot-resume.json"'
+            'attachment; filename="alex-rivera-resume.json"'
         );
         expect(res.headers.get("Content-Type")).toContain("application/json");
     });
@@ -43,14 +43,14 @@ describe("RESUME /api/resume/export", () => {
     it("body parses as JSON Resume with a canonical meta URL", async () => {
         const res = await GET();
         const data = await res.json();
-        expect(data.basics.name).toBe("Sam Lanctot");
+        expect(data.basics.name).toBe("Alex Rivera");
         expect(String(data.meta.canonical)).toMatch(/\/resume$/);
         expect(data.meta.heron).toBeDefined();
     });
 
     it("omits the email address from the public download", async () => {
         vi.mocked(getResume).mockResolvedValue(
-            sanitizeResumeDocument({ basics: { name: "Sam Lanctot", email: "owner@example.com" } })
+            sanitizeResumeDocument({ basics: { name: "Alex Rivera", email: "owner@example.com" } })
         );
         const res = await GET();
         const data = await res.json();
@@ -61,7 +61,7 @@ describe("RESUME /api/resume/export", () => {
     it("includes the email when public email is on", async () => {
         vi.mocked(getSetting).mockResolvedValue("true");
         vi.mocked(getResume).mockResolvedValue(
-            sanitizeResumeDocument({ basics: { name: "Sam Lanctot", email: "owner@example.com" } })
+            sanitizeResumeDocument({ basics: { name: "Alex Rivera", email: "owner@example.com" } })
         );
         const res = await GET();
         const data = await res.json();

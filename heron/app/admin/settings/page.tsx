@@ -130,6 +130,8 @@ export default function AdminSettingsPage() {
 
     // General
     const [siteTitle, setSiteTitle] = useState("");
+    const [siteName, setSiteName] = useState("");
+    const [siteDescription, setSiteDescription] = useState("");
     const [footerText, setFooterText] = useState("");
     const [aiAltTextEnabled, setAiAltTextEnabled] = useState(false);
     const [resumePublishEmail, setResumePublishEmail] = useState(false);
@@ -172,7 +174,7 @@ export default function AdminSettingsPage() {
             try {
                 const [data, schemes] = await Promise.all([
                     apiFetch<Record<string, string>>(
-                        "/settings?keys=site_title,footer_text,front_page,posts_page,page_styles,nav_styles,color_scheme,ai_alt_text_enabled,resume_publish_email,public_view_counts",
+                        "/settings?keys=site_title,site_name,site_description,footer_text,front_page,posts_page,page_styles,nav_styles,color_scheme,ai_alt_text_enabled,resume_publish_email,public_view_counts",
                         { cache: "no-store" }
                     ),
                     apiFetch<ColorScheme[]>("/color-schemes", { cache: "no-store" }),
@@ -181,6 +183,8 @@ export default function AdminSettingsPage() {
                 setColorSchemes(schemes);
                 colorSchemesRef.current = schemes;
                 setSiteTitle(loaded.siteTitle);
+                setSiteName(loaded.siteName);
+                setSiteDescription(loaded.siteDescription);
                 setFooterText(loaded.footerText);
                 setAiAltTextEnabled(loaded.aiAltTextEnabled);
                 setResumePublishEmail(loaded.resumePublishEmail);
@@ -221,6 +225,8 @@ export default function AdminSettingsPage() {
         try {
             await saveAdminSettings({
                 siteTitle,
+                siteName,
+                siteDescription,
                 footerText,
                 aiAltTextEnabled,
                 resumePublishEmail,
@@ -297,6 +303,16 @@ export default function AdminSettingsPage() {
                     <h2 className="mb-4 text-lg font-semibold text-chestnut dark:text-dark-text">Global Settings</h2>
                     <div className="grid gap-4">
                         <div>
+                            <label className={labelClass}>Site Name</label>
+                            <input
+                                id="settings-site-name"
+                                className={inputClass}
+                                value={siteName}
+                                onChange={(e) => setSiteName(e.target.value)}
+                                placeholder="Heron"
+                            />
+                        </div>
+                        <div>
                             <label className={labelClass}>Site Title</label>
                             <input
                                 id="settings-site-title"
@@ -304,6 +320,16 @@ export default function AdminSettingsPage() {
                                 value={siteTitle}
                                 onChange={(e) => setSiteTitle(e.target.value)}
                                 placeholder="My Website"
+                            />
+                        </div>
+                        <div>
+                            <label className={labelClass}>Site Description</label>
+                            <textarea
+                                id="settings-site-description"
+                                className={textareaClass}
+                                value={siteDescription}
+                                onChange={(e) => setSiteDescription(e.target.value)}
+                                placeholder="A personal site for writing, photography, and projects."
                             />
                         </div>
                         <div>

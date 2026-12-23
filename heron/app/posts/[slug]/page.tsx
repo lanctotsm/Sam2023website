@@ -8,7 +8,8 @@ import { formatPostDate } from "@/lib/format-post-date";
 import { POST_SEO_META_KEY_SET } from "@/lib/post-seo";
 import { getCachedPublicPost } from "@/services/public-content";
 import { getPublicPostViews } from "@/services/public-view-counts";
-import { publicPageMetadata, SOCIAL_IMAGE } from "@/lib/site-metadata";
+import { SOCIAL_IMAGE } from "@/lib/site-metadata";
+import { publicPageMetadataForSite } from "@/lib/siteIdentity";
 
 type PageProps = {
   params: Promise<{ slug: string }>;
@@ -25,7 +26,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
   const ogTitle = meta.og_title || title;
   const ogDescription = meta.og_description || description;
-  const metadata = publicPageMetadata({
+  const metadata = await publicPageMetadataForSite({
     title,
     description,
     path: meta.canonical_url || `/posts/${encodeURIComponent(slug)}`,

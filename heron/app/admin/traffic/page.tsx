@@ -422,7 +422,7 @@ export default async function AdminTrafficPage({
       <RecentPageViews filters={filters} viewId={viewId} />
 
       <p className="m-0 text-sm text-olive dark:text-dark-muted">
-        Samuel Lanctot uses the IP2Location LITE database for{" "}
+        This site uses the IP2Location LITE database for{" "}
         <a href="https://www.ip2location.com" className="underline">
           IP geolocation
         </a>

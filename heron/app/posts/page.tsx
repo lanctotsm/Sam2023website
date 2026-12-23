@@ -5,13 +5,16 @@ import { parsePostsPageConfig } from "@/lib/postsPage";
 import PageStyleProvider from "@/components/PageStyleProvider";
 import PostsPageContent from "@/components/posts/PostsPageContent";
 import { getCachedPublicPosts } from "@/services/public-content";
-import { publicPageMetadata } from "@/lib/site-metadata";
+import { getSiteIdentity, publicPageMetadataForSite } from "@/lib/siteIdentity";
 
-export const metadata = publicPageMetadata({
-    title: "Posts — Samuel Lanctot",
-    description: "Writing about software engineering, creative projects, and photography by Samuel Lanctot.",
-    path: "/posts"
-});
+export async function generateMetadata() {
+    const identity = await getSiteIdentity();
+    return publicPageMetadataForSite({
+        title: `Posts — ${identity.name}`,
+        description: "Writing about software engineering, creative projects, and photography.",
+        path: "/posts"
+    });
+}
 
 export default function PostsPage() {
     return (

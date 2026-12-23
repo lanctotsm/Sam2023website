@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 
 test("has title", async ({ page }) => {
   await page.goto("/");
-  await expect(page).toHaveTitle(/Samuel Lanctot/);
+  await expect(page).toHaveTitle(/Heron|Playwright Test Site/);
 });
 
 test("public pages stay first-party and record a traffic hit", async ({ page }) => {
@@ -33,7 +33,7 @@ test("public pages stay first-party and record a traffic hit", async ({ page }) 
 });
 
 test("public pages have distinct metadata and a working share image", async ({ page, request }) => {
-  for (const [path, title] of [["/", "Samuel Lanctot"], ["/posts", "Posts"], ["/albums", "Photography"]]) {
+  for (const [path, title] of [["/", "Heron"], ["/posts", "Posts"], ["/albums", "Photography"]]) {
     await page.goto(path);
     await expect(page).toHaveTitle(new RegExp(title));
     await expect(page.locator('meta[name="description"]')).not.toHaveAttribute("content", "Modern SQLite CMS");

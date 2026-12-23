@@ -55,16 +55,16 @@ describe("POST /api/traffic", () => {
 
   it("expires the visitor cookie as Secure on the public HTTPS site behind the proxy", async () => {
     const previous = process.env.NEXTAUTH_URL;
-    process.env.NEXTAUTH_URL = "https://samlanctot.com";
+    process.env.NEXTAUTH_URL = "https://example.com";
     try {
       const res = await POST(
-        new Request("http://samlanctot.com/api/traffic", {
+        new Request("http://example.com/api/traffic", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
             "user-agent": "Mozilla/5.0",
             "x-forwarded-for": "203.0.113.10",
-            host: "samlanctot.com"
+            host: "example.com"
           },
           body: JSON.stringify({ path: "/" })
         })

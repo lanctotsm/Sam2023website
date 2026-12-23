@@ -6,10 +6,10 @@ import Footer from "@/components/Footer";
 import Providers from "@/app/providers";
 import TrafficBeacon from "@/components/TrafficBeacon";
 import ColorSchemeProvider, { getActiveColorSchemeId } from "@/components/ColorSchemeProvider";
-import { getSetting } from "@/services/settings";
 import { siteFontsClassName } from "@/lib/siteFonts";
 import { resolveActiveColorScheme } from "@/services/colorSchemes";
-import { DEFAULT_SITE_TITLE, SITE_DESCRIPTION, SITE_NAME, SOCIAL_IMAGE, siteUrl } from "@/lib/site-metadata";
+import { getSiteIdentity } from "@/lib/siteIdentity";
+import { SOCIAL_IMAGE, siteUrl } from "@/lib/site-metadata";
 
 // @next-codemod-ignore Cache Components adoption: this segment temporarily allows blocking.
 // Remove this opt-out after verifying the segment passes validation without it.
@@ -18,27 +18,23 @@ export const instant = false;
 
 const baseUrl = siteUrl();
 
-const defaultTitle =
-  process.env.SITE_TITLE?.trim() || DEFAULT_SITE_TITLE;
-
 export async function generateMetadata() {
-  const dbTitle = await getSetting("site_title");
-  const title = dbTitle?.trim() || defaultTitle;
+  const identity = await getSiteIdentity();
   return {
-    title,
-    description: SITE_DESCRIPTION,
+    title: identity.title,
+    description: identity.description,
     metadataBase: new URL(baseUrl),
     openGraph: {
-      title,
-      description: SITE_DESCRIPTION,
-      siteName: SITE_NAME,
+      title: identity.title,
+      description: identity.description,
+      siteName: identity.name,
       type: "website",
-      images: [SOCIAL_IMAGE]
+      images: [{ ...SOCIAL_IMAGE, alt: identity.title }]
     },
     twitter: {
       card: "summary_large_image",
-      title,
-      description: SITE_DESCRIPTION,
+      title: identity.title,
+      description: identity.description,
       images: [SOCIAL_IMAGE.url]
     },
     alternates: {

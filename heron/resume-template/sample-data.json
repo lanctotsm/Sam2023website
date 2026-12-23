@@ -1,14 +1,14 @@
 {
   "basics": {
-    "name": "Samuel Lanctot",
+    "name": "Alex Rivera",
     "label": "Senior Software Engineer",
     "email": "",
-    "url": "https://samlanctot.com",
-    "summary": "Full-stack engineer with nine years across insurance and banking, currently building commercial insurance software at GEICO. I automate the work nobody should be doing by hand — issue pipelines, deployment flows, underwriting operations — and the systems I build have removed hundreds of thousands of dollars in annual manual-processing cost while the business grew past $1B in premium.",
-    "location": { "city": "Silver Spring", "region": "MD" },
+    "url": "https://example.com",
+    "summary": "Full-stack engineer with nine years across insurance and banking, currently building commercial insurance software. I automate the work nobody should be doing by hand — issue pipelines, deployment flows, underwriting operations — and the systems I build have removed hundreds of thousands of dollars in annual manual-processing cost while the business grew past $1B in premium.",
+    "location": { "city": "Example City", "region": "MD" },
     "profiles": [
-      { "id": "p1", "network": "LinkedIn", "username": "samuel-lanctot", "url": "https://www.linkedin.com/in/samuel-lanctot/" },
-      { "id": "p2", "network": "GitHub", "username": "samlanctot", "url": "https://github.com/samlanctot" }
+      { "id": "p1", "network": "LinkedIn", "username": "alex-rivera", "url": "https://www.linkedin.com/in/alex-rivera/" },
+      { "id": "p2", "network": "GitHub", "username": "alexrivera", "url": "https://github.com/alexrivera" }
     ]
   },
   "work": [
@@ -89,7 +89,7 @@
     { "id": "i1", "name": "Music", "keywords": ["piano"] }
   ],
   "meta": {
-    "canonical": "https://samlanctot.com/resume",
+    "canonical": "https://example.com/resume",
     "version": "v1.0.0",
     "lastModified": "2026-08-15T00:00:00.000Z",
     "heron": {

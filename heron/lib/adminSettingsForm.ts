@@ -16,6 +16,8 @@ import {
 
 export type AdminSettingsForm = {
     siteTitle: string;
+    siteName: string;
+    siteDescription: string;
     footerText: string;
     aiAltTextEnabled: boolean;
     resumePublishEmail: boolean;
@@ -30,6 +32,8 @@ export type AdminSettingsForm = {
 export function readAdminSettingsForm(data: Record<string, string>): AdminSettingsForm {
     return {
         siteTitle: data.site_title ?? "",
+        siteName: data.site_name ?? "",
+        siteDescription: data.site_description ?? "",
         footerText: data.footer_text ?? "",
         aiAltTextEnabled: data.ai_alt_text_enabled === "true",
         resumePublishEmail: data.resume_publish_email === "true",
@@ -50,6 +54,8 @@ type SavedStyles = {
 
 export async function saveAdminSettings(input: {
     siteTitle: string;
+    siteName: string;
+    siteDescription: string;
     footerText: string;
     aiAltTextEnabled: boolean;
     resumePublishEmail: boolean;
@@ -78,6 +84,8 @@ export async function saveAdminSettings(input: {
         body: JSON.stringify({
             settings: {
                 site_title: input.siteTitle,
+                site_name: input.siteName,
+                site_description: input.siteDescription,
                 footer_text: input.footerText,
                 ai_alt_text_enabled: input.aiAltTextEnabled ? "true" : "false",
                 resume_publish_email: input.resumePublishEmail ? "true" : "false",

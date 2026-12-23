@@ -105,7 +105,7 @@ test.describe("Admin authentication UI", () => {
         await expect(page.getByText(/No visitor cookie is set/)).toBeVisible();
         await expect(page.getByText(/unique IP/i).first()).toBeVisible();
         await expect(
-            page.getByText("Samuel Lanctot uses the IP2Location LITE database for")
+            page.getByText("This site uses the IP2Location LITE database for")
         ).toBeVisible();
         await expect(page.getByRole("link", { name: "IP geolocation", exact: true })).toHaveAttribute(
             "href",

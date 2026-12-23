@@ -3,16 +3,16 @@ import { toPersonJsonLd } from "./jsonLd";
 import { sanitizeResumeDocument } from "./parse";
 import { createDefaultResume } from "./defaults";
 
-const BASE = "https://samlanctot.com";
+const BASE = "https://example.com";
 
 function sampleDoc() {
     return sanitizeResumeDocument({
         basics: {
-            name: "Sam Lanctot",
+            name: "Alex Rivera",
             label: "Senior Software Engineer",
             email: "sam@example.com",
             phone: "",
-            url: "https://samlanctot.com",
+            url: "https://example.com",
             summary: "Builds things.",
             location: { city: "Chevy Chase", region: "MD" },
             profiles: [

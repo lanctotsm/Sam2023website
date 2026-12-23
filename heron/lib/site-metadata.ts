@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
 
-export const SITE_NAME = "Samuel Lanctot";
-export const DEFAULT_SITE_TITLE = `${SITE_NAME} — Software Engineer & Photographer`;
+export const SITE_NAME = process.env.SITE_NAME?.trim() || "Heron";
+export const DEFAULT_SITE_TITLE = process.env.SITE_TITLE?.trim() || SITE_NAME;
 export const SITE_DESCRIPTION =
-  "Software engineering, photography, and projects by Samuel Lanctot, a senior software engineer based in Silver Spring, Maryland.";
+  process.env.SITE_DESCRIPTION?.trim() ||
+  "A personal site for writing, photography, and projects.";
 export const SOCIAL_IMAGE = {
   url: "/social-image",
   width: 1200,
   height: 630,
-  alt: "Samuel Lanctot — Software Engineer & Photographer"
+  alt: DEFAULT_SITE_TITLE
 };
 
 export function siteUrl(): string {
@@ -39,15 +40,28 @@ export function metaDescription(text: string, maxLength = 160): string {
 }
 
 /** Explicit nested metadata keeps page overrides from dropping the sharing image. */
-export function publicPageMetadata({ title, description, path, image, type = "website" }: {
+export function publicPageMetadata({
+  title,
+  description,
+  path,
+  image,
+  type = "website",
+  siteName = SITE_NAME,
+  socialAlt = SOCIAL_IMAGE.alt
+}: {
   title: string;
   description: string;
   path: string;
   image?: string;
   type?: "website" | "article" | "profile";
+  siteName?: string;
+  socialAlt?: string;
 }): Metadata {
   const url = new URL(path, `${siteUrl()}/`).toString();
   const shortDescription = metaDescription(description);
+  const shareImage = image
+    ? { url: image }
+    : { ...SOCIAL_IMAGE, alt: socialAlt };
   return {
     title,
     description: shortDescription,
@@ -56,9 +70,9 @@ export function publicPageMetadata({ title, description, path, image, type = "we
       title,
       description: shortDescription,
       url,
-      siteName: SITE_NAME,
+      siteName,
       type,
-      images: [image ? { url: image } : SOCIAL_IMAGE]
+      images: [shareImage]
     },
     twitter: {
       card: "summary_large_image",

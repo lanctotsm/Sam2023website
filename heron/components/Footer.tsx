@@ -1,6 +1,7 @@
 import Link from "next/link";
 import FooterYear from "@/components/FooterYear";
 import { getSetting } from "@/services/settings";
+import { getSiteIdentity } from "@/lib/siteIdentity";
 
 const footerLinks = [
   { href: "/", label: "About" },
@@ -12,6 +13,7 @@ const footerLinks = [
 
 export default async function Footer() {
   const customFooter = await getSetting("footer_text");
+  const identity = await getSiteIdentity();
 
   return (
     <footer
@@ -33,7 +35,7 @@ export default async function Footer() {
         <p className="text-center text-sm text-olive dark:text-dark-muted">
           {customFooter || (
             <>
-              © <FooterYear /> Samuel Lanctot. All rights reserved.
+              © <FooterYear /> {identity.name}. All rights reserved.
             </>
           )}
         </p>

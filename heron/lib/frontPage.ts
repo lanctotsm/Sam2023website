@@ -91,7 +91,7 @@ function buildDefaultSections(): HomeSection[] {
             templateId: "banner",
             label: "Top banner",
             data: {
-                title: "Samuel Lanctot",
+                title: "Your Name",
                 subtitle:
                     "Developer, creator, and lifelong learner passionate about building meaningful experiences through technology and art.",
                 backgroundType: "gradient",
@@ -109,9 +109,9 @@ function buildDefaultSections(): HomeSection[] {
             data: {
                 heading: "About Me",
                 paragraphs: [
-                    "Hello! My name is Sam Lanctot, I'm a software engineer in the DC metro area. Currently I'm employed at GEICO as a Senior Software Engineer working on commercial software dealing with DuckCreek and Next.js based service applications.",
-                    "I have 7 years experience in full stack .NET development and 2 years experience in Node.js/Python/Scala development. My journey began with a fascination for how things work, which evolved into a passion for building solutions that matter.",
-                    "My hobbies include photography, Magic the Gathering, Dungeons & Dragons, and video games. I also enjoy traveling especially by train. I live in Silver Spring with my wife Caitlin and our two wonderful cats, Catniss and Byron.",
+                    "Hello! I'm a software engineer who enjoys building useful products and writing about the work.",
+                    "My journey began with a fascination for how things work, which evolved into a passion for building solutions that matter.",
+                    "Outside of work I spend time on photography, games, and travel. Edit this page in admin to tell your own story.",
                 ],
             },
         },
@@ -183,11 +183,11 @@ function buildDefaultSections(): HomeSection[] {
                 text: "I'm always open to interesting conversations, collaboration opportunities, or just saying hello. Whether you have a project in mind, want to discuss photography, or simply want to chat about the latest in tech—feel free to reach out.",
                 showSocials: true,
                 links: [
-                    { icon: "Github", label: "GitHub", url: "https://github.com/samlanctot" },
+                    { icon: "Github", label: "GitHub", url: "https://github.com/" },
                     {
                         icon: "Briefcase",
                         label: "LinkedIn",
-                        url: "https://www.linkedin.com/in/samuel-lanctot/",
+                        url: "https://www.linkedin.com/",
                     },
                     { icon: "FileText", label: "Resume", url: "/resume" },
                 ],
@@ -231,24 +231,33 @@ function defaultDataForTemplate(templateId: HomeSectionTemplateId): HomeSectionT
     return HOME_SECTION_TEMPLATE_DEFS[templateId].defaultData();
 }
 
+function readSectionId(value: unknown): string | null {
+    return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+function readSectionLabel(
+    value: unknown,
+    fallback: HomeSection | undefined,
+    templateId: HomeSectionTemplateId
+): string {
+    if (typeof value === "string" && value.length > 0) return value;
+    return fallback?.label ?? getTemplateLabel(templateId);
+}
+
 function sanitizeHomeSection(raw: unknown, fallback?: HomeSection): HomeSection | null {
     if (!raw || typeof raw !== "object") return null;
     const r = raw as Record<string, unknown>;
-    const id = typeof r.id === "string" && r.id.length > 0 ? r.id : null;
+    const id = readSectionId(r.id);
     const templateId = resolveTemplateId(r.templateId ?? r.type);
     if (!id || !templateId) return null;
 
-    const label =
-        typeof r.label === "string" && r.label.length > 0
-            ? r.label
-            : (fallback?.label ?? getTemplateLabel(templateId));
     const removable = typeof r.removable === "boolean" ? r.removable : fallback?.removable;
     const dataFallback = fallback?.data ?? defaultDataForTemplate(templateId);
 
     return {
         id,
         templateId,
-        label,
+        label: readSectionLabel(r.label, fallback, templateId),
         removable,
         data: sanitizeTemplateData(templateId, r.data, dataFallback),
     };
