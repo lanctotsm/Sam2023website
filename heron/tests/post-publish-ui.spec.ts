@@ -12,10 +12,14 @@ test.describe("Post now vs schedule in future", () => {
     await loginAsDevAdmin(page);
     await page.goto("/admin/posts");
 
-    await expect(page.getByText("When should this post go live?")).toBeVisible();
-    await expect(page.getByRole("radio", { name: /Post now/ })).toBeVisible();
-    await expect(page.getByRole("radio", { name: /Schedule in future/ })).toBeVisible();
-    await expect(page.getByRole("radio", { name: /Save as draft/ })).toHaveCount(0);
+    await expect(page.getByRole("radio", { name: "Post Now" })).toBeVisible();
+    await expect(page.getByRole("radio", { name: "Schedule" })).toBeVisible();
+    await expect(page.getByRole("radio", { name: "Post Now" })).not.toHaveAttribute("title");
+    await expect(page.getByRole("radio", { name: "Schedule" })).not.toHaveAttribute("title");
+    const postNowExplainer = page.getByRole("tooltip", { name: "Publish immediately so visitors can read it." });
+    await expect(postNowExplainer).toHaveCSS("opacity", "0");
+    await page.getByRole("radio", { name: "Post Now" }).hover();
+    await expect(postNowExplainer).toHaveCSS("opacity", "1");
     await expect(page.getByRole("button", { name: "Post", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Save as Draft" })).toBeVisible();
 
@@ -24,19 +28,17 @@ test.describe("Post now vs schedule in future", () => {
     await fillPostBasics(page, title, slug);
 
     await expect(page.getByLabel(/Go-live date and time/)).toHaveCount(0);
-    await page.getByRole("radio", { name: /Schedule in future/ }).check();
+    await page.getByRole("radio", { name: "Schedule" }).click();
     const goLive = page.getByLabel(/Go-live date and time/);
     await expect(goLive).toBeVisible();
     await expect(goLive).toHaveAttribute("required", "");
-    await expect(page.getByText(/Required to schedule/)).toBeVisible();
-    await expect(page.getByText(/This post stays hidden until /)).toBeVisible();
 
     await goLive.fill("");
     await page.getByRole("button", { name: "Post", exact: true }).click();
     await expect(page.locator("#main-content").getByText("Pick a date and time for this post to go live.")).toBeVisible();
-    await page.getByRole("radio", { name: /Post now/ }).check();
+    await page.getByRole("radio", { name: "Post Now" }).click();
     await expect(page.getByLabel(/Go-live date and time/)).toHaveCount(0);
-    await page.getByRole("radio", { name: /Schedule in future/ }).check();
+    await page.getByRole("radio", { name: "Schedule" }).click();
     await expect(page.getByLabel(/Go-live date and time/)).toBeVisible();
 
     const createResponse = page.waitForResponse(
@@ -61,8 +63,8 @@ test.describe("Post now vs schedule in future", () => {
       expect(publicPosts.some((post) => post.slug === slug)).toBe(false);
 
       await scheduledCard.getByRole("button", { name: "Edit" }).click();
-      await expect(page.getByRole("radio", { name: /Schedule in future/ })).toBeChecked();
-      await page.getByRole("radio", { name: /Post now/ }).check();
+      await expect(page.getByRole("radio", { name: "Schedule" })).toHaveAttribute("aria-checked", "true");
+      await page.getByRole("radio", { name: "Post Now" }).click();
 
       const updateResponse = page.waitForResponse(
         (response) =>
@@ -92,8 +94,7 @@ test.describe("Post now vs schedule in future", () => {
     const slug = `e2e-post-now-${Date.now()}`;
     const title = `E2E post now ${slug}`;
     await fillPostBasics(page, title, slug);
-    await page.getByRole("radio", { name: /Post now/ }).check();
-    await expect(page.getByText("This post goes live immediately when you click Post.")).toBeVisible();
+    await page.getByRole("radio", { name: "Post Now" }).click();
 
     const createResponse = page.waitForResponse(
       (response) => response.url().includes("/api/posts") && response.request().method() === "POST"
@@ -122,7 +123,7 @@ test.describe("Post now vs schedule in future", () => {
     const slug = `e2e-save-draft-${Date.now()}`;
     const title = `E2E save draft ${slug}`;
     await fillPostBasics(page, title, slug);
-    await page.getByRole("radio", { name: /Schedule in future/ }).check();
+    await page.getByRole("radio", { name: "Schedule" }).click();
 
     const createResponse = page.waitForResponse(
       (response) => response.url().includes("/api/posts") && response.request().method() === "POST"

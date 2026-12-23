@@ -147,32 +147,3 @@ export function publishSuccessMessage(
   }
   return "Post is live.";
 }
-
-export function publishSummary(input: {
-  choice: PublishChoice;
-  scheduledLocal: string;
-  currentlyLive: boolean;
-  existingPublishedAt?: string | null;
-}): string {
-  if (input.choice === "draft") {
-    return "This post stays private until you publish it.";
-  }
-  if (input.choice === "archived") {
-    return "This post stays hidden from the public site.";
-  }
-  if (input.choice === "now") {
-    if (input.currentlyLive) {
-      const when = formatIsoDateTime(input.existingPublishedAt);
-      return when
-        ? `This post is live. It went live on ${when}.`
-        : "This post is live. Saving keeps it published.";
-    }
-    return "This post goes live immediately when you click Post.";
-  }
-
-  const when = formatLocalDateTime(input.scheduledLocal);
-  if (!when) {
-    return "Pick a future date and time. The post stays hidden until then.";
-  }
-  return `This post stays hidden until ${when}.`;
-}

@@ -6,7 +6,6 @@ import {
   isLivePost,
   isScheduledPost,
   publishSuccessMessage,
-  publishSummary,
   resolvePublishFields,
   toDateTimeLocal
 } from "./post-publish";
@@ -168,16 +167,8 @@ describe("defaultFutureDateTimeLocal", () => {
   });
 });
 
-describe("publish labels and summaries", () => {
-  it("explains when a scheduled post will go live", () => {
-    const local = toDateTimeLocal("2026-12-23T14:30:00.000Z");
-    expect(
-      publishSummary({
-        choice: "future",
-        scheduledLocal: local,
-        currentlyLive: false
-      })
-    ).toMatch(/^This post stays hidden until /);
+describe("publish success messages", () => {
+  it("includes the go-live time when a post is scheduled", () => {
     expect(publishSuccessMessage("future", "2026-12-23T14:30:00.000Z")).toMatch(
       /^Post scheduled for /
     );

@@ -1,6 +1,5 @@
 "use client";
 
-import { CalendarClock, Send } from "lucide-react";
 import {
   adminInputClass as inputClass,
   adminLabelClass as labelClass
@@ -9,7 +8,6 @@ import {
   defaultFutureDateTimeLocal,
   formatLocalDateTime,
   localTimeZoneLabel,
-  publishSummary,
   toDateTimeLocal,
   type PublishTiming
 } from "@/lib/post-publish";
@@ -17,8 +15,6 @@ import {
 type PostPublishControlsProps = {
   timing: PublishTiming;
   scheduledLocal: string;
-  currentlyLive: boolean;
-  existingPublishedAt?: string | null;
   disabled?: boolean;
   onTimingChange: (timing: PublishTiming) => void;
   onScheduledLocalChange: (value: string) => void;
@@ -27,38 +23,27 @@ type PostPublishControlsProps = {
 const OPTIONS: {
   value: PublishTiming;
   title: string;
-  description: string;
-  icon: typeof Send;
+  explainer: string;
 }[] = [
   {
     value: "now",
-    title: "Post now",
-    description: "Publish immediately so visitors can read it.",
-    icon: Send
+    title: "Post Now",
+    explainer: "Publish immediately so visitors can read it."
   },
   {
     value: "future",
-    title: "Schedule in future",
-    description: "Hide it until the date and time you choose.",
-    icon: CalendarClock
+    title: "Schedule",
+    explainer: "Hide this post until the date and time you choose."
   }
 ];
 
 export default function PostPublishControls({
   timing,
   scheduledLocal,
-  currentlyLive,
-  existingPublishedAt,
   disabled = false,
   onTimingChange,
   onScheduledLocalChange
 }: PostPublishControlsProps) {
-  const summary = publishSummary({
-    choice: timing,
-    scheduledLocal,
-    currentlyLive,
-    existingPublishedAt
-  });
   const minLocal = toDateTimeLocal(new Date().toISOString());
   const scheduledPreview = formatLocalDateTime(scheduledLocal);
 
@@ -70,44 +55,39 @@ export default function PostPublishControls({
   };
 
   return (
-    <fieldset className="mt-2 rounded-xl border border-desert-tan-dark p-4 dark:border-dark-muted">
-      <legend className="px-1 text-sm font-semibold text-chestnut-dark dark:text-dark-text">
-        When should this post go live?
-      </legend>
-      <div className="mt-2 grid gap-3 md:grid-cols-2">
+    <fieldset className="mt-2">
+      <legend className="sr-only">Publish timing</legend>
+      <div className="flex items-center justify-between gap-3" role="radiogroup" aria-label="Publish timing">
         {OPTIONS.map((option) => {
           const selected = timing === option.value;
-          const Icon = option.icon;
+          const tooltipId = `publish-timing-${option.value}-explainer`;
           return (
-            <label
-              key={option.value}
-              className={`flex cursor-pointer gap-3 rounded-xl border p-3 transition ${
-                selected
-                  ? "border-chestnut bg-desert-tan/50 dark:border-caramel dark:bg-dark-bg"
-                  : "border-desert-tan-dark bg-white hover:border-caramel dark:border-dark-muted dark:bg-dark-bg"
-              }`}
-            >
-              <input
-                type="radio"
-                name="publish-timing"
-                value={option.value}
-                checked={selected}
+            <span key={option.value} className="group relative">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                aria-describedby={tooltipId}
                 disabled={disabled}
-                onChange={() => handleTimingChange(option.value)}
-                className="mt-1"
-              />
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-2 font-medium text-chestnut dark:text-dark-text">
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden />
-                  {option.title}
-                </span>
-                <span className="mt-1 block text-sm text-olive dark:text-dark-muted">
-                  {option.value === "now" && currentlyLive
-                    ? "Keep this post live. Visitors can keep reading it."
-                    : option.description}
-                </span>
+                onClick={() => handleTimingChange(option.value)}
+                className={`rounded-lg border px-4 py-2.5 text-sm font-medium transition disabled:opacity-60 ${
+                  selected
+                    ? "border-chestnut bg-chestnut text-desert-tan dark:text-dark-text"
+                    : "border-chestnut bg-transparent text-chestnut hover:bg-chestnut/5 dark:border-dark-text dark:text-dark-text dark:hover:bg-dark-bg"
+                }`}
+              >
+                {option.title}
+              </button>
+              <span
+                id={tooltipId}
+                role="tooltip"
+                className={`pointer-events-none absolute bottom-full z-10 mb-2 w-max max-w-[min(16rem,calc(100vw-2rem))] rounded-lg bg-chestnut px-3 py-2 text-xs text-desert-tan opacity-0 shadow-md transition group-hover:opacity-100 dark:bg-dark-bg dark:text-dark-text ${
+                  option.value === "now" ? "left-0" : "right-0"
+                }`}
+              >
+                {option.explainer}
               </span>
-            </label>
+            </span>
           );
         })}
       </div>
@@ -130,15 +110,11 @@ export default function PostPublishControls({
             onChange={(event) => onScheduledLocalChange(event.target.value)}
           />
           <p className="mt-1 text-xs text-olive dark:text-dark-muted">
-            Required to schedule. Uses your local time: {localTimeZoneLabel()}.
+            Uses your local time: {localTimeZoneLabel()}.
             {scheduledPreview ? ` Goes live ${scheduledPreview}.` : ""}
           </p>
         </div>
       )}
-
-      <p className="mt-3 text-sm text-chestnut-dark dark:text-dark-text" aria-live="polite">
-        {summary}
-      </p>
     </fieldset>
   );
 }

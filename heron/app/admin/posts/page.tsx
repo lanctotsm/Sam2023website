@@ -22,7 +22,6 @@ import MarkdownToolbar, { applyMarkdownFormat, getShortcutFormat } from "@/compo
 import PostPublishControls from "@/components/admin/PostPublishControls";
 import {
   inferPublishTiming,
-  isLivePost,
   publishSuccessMessage,
   resolvePublishFields,
   toDateTimeLocal,
@@ -381,8 +380,6 @@ export default function AdminPostsPage() {
         <PostPublishControls
           timing={publishTiming}
           scheduledLocal={scheduledLocal}
-          currentlyLive={isLivePost(existingStatus || "", existingPublishedAt)}
-          existingPublishedAt={existingPublishedAt}
           disabled={loading}
           onTimingChange={setPublishTiming}
           onScheduledLocalChange={setScheduledLocal}
