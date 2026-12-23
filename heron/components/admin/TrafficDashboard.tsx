@@ -30,8 +30,8 @@ import type {
   TrafficStateRow
 } from "@/services/traffic";
 
-// A selected visit never carries over to another filter.
-export type TrafficFilters = Required<Omit<TrafficLinkQuery, "visit">>;
+// A selected page view never carries over to another filter.
+export type TrafficFilters = Required<Omit<TrafficLinkQuery, "view">>;
 
 type TrafficDashboardProps = {
   filters: TrafficFilters;
@@ -42,10 +42,10 @@ type TrafficDashboardProps = {
   browsers: TrafficBrowserRow[];
   referrers: TrafficReferrerTotals;
   paths: TrafficPathRow[];
-  showVisitors: boolean;
+  showUniqueIps: boolean;
 };
 
-type ChartColors = { views: string; visitors: string; grid: string; text: string; surface: string };
+type ChartColors = { views: string; uniqueIps: string; grid: string; text: string; surface: string };
 
 function useDarkMode(): boolean {
   const [dark, setDark] = useState(false);
@@ -62,9 +62,9 @@ function useDarkMode(): boolean {
   return dark;
 }
 
-function referrerSummary({ referredVisits, totalVisits }: TrafficReferrerTotals): string {
-  const views = totalVisits === 1 ? "1 page view" : `${totalVisits} page views`;
-  return `${referredVisits} of ${views} came from another site. Page views without a referrer are not charted.`;
+function referrerSummary({ referredViews, totalViews }: TrafficReferrerTotals): string {
+  const views = totalViews === 1 ? "1 page view" : `${totalViews} page views`;
+  return `${referredViews} of ${views} came from another site. Page views without a referrer are not charted.`;
 }
 
 function formatLocalTime(iso: string): string {
@@ -94,7 +94,6 @@ function BreakdownChart<Row>({
   emptyText,
   rows,
   label,
-  count,
   minHeight,
   colors,
   fill,
@@ -105,7 +104,6 @@ function BreakdownChart<Row>({
   emptyText: string;
   rows: Row[];
   label: (row: Row) => string;
-  count: "views" | "visits";
   minHeight: number;
   colors: ChartColors;
   fill: string;
@@ -140,8 +138,8 @@ function BreakdownChart<Row>({
               <YAxis type="category" dataKey={label} width={140} tick={{ fill: colors.text, fontSize: 12 }} />
               <Tooltip contentStyle={{ background: colors.surface, borderColor: colors.grid, color: colors.text }} />
               <Bar
-                dataKey={count}
-                name={count === "views" ? "Views" : "Visits"}
+                dataKey="views"
+                name="Views"
                 fill={fill}
                 cursor={onSelect ? "pointer" : undefined}
                 maxBarSize={22}
@@ -163,19 +161,19 @@ export default function TrafficDashboard({
   browsers,
   referrers,
   paths,
-  showVisitors
+  showUniqueIps
 }: TrafficDashboardProps) {
   const { day, country, state, path } = filters;
   const router = useRouter();
   const dark = useDarkMode();
-  const [hidden, setHidden] = useState<{ views: boolean; visitors: boolean }>({
+  const [hidden, setHidden] = useState<{ views: boolean; uniqueIps: boolean }>({
     views: false,
-    visitors: false
+    uniqueIps: false
   });
 
   const colors: ChartColors = dark
-    ? { views: "#ece2c8", visitors: "#ce793a", grid: "#3a3532", text: "#ece2c8", surface: "#232120" }
-    : { views: "#480903", visitors: "#ce793a", grid: "#e5e5e5", text: "#5c4d17", surface: "#ffffff" };
+    ? { views: "#ece2c8", uniqueIps: "#ce793a", grid: "#3a3532", text: "#ece2c8", surface: "#232120" }
+    : { views: "#480903", uniqueIps: "#ce793a", grid: "#e5e5e5", text: "#5c4d17", surface: "#ffffff" };
 
   function go(next: Partial<Pick<TrafficFilters, "day" | "country" | "state" | "path">>) {
     router.push(trafficHref({ ...filters, ...next }), { scroll: false });
@@ -191,7 +189,7 @@ export default function TrafficDashboard({
           Click a day to filter. Drag the brush to zoom the chart. Click the legend to hide a series.
         </p>
         {empty ? (
-          <p className="mt-2 text-olive dark:text-dark-muted">No visits recorded yet.</p>
+          <p className="mt-2 text-olive dark:text-dark-muted">No page views recorded yet.</p>
         ) : (
           <div className="mt-3 h-72 w-full min-w-0 rounded-lg bg-white dark:bg-dark-bg">
             <ResponsiveContainer width="100%" height="100%">
@@ -216,7 +214,7 @@ export default function TrafficDashboard({
                 />
                 <Legend
                   onClick={(entry) => {
-                    const key = entry.dataKey === "visitors" ? "visitors" : "views";
+                    const key = entry.dataKey === "uniqueIps" ? "uniqueIps" : "views";
                     setHidden((current) => ({ ...current, [key]: !current[key] }));
                   }}
                 />
@@ -228,18 +226,18 @@ export default function TrafficDashboard({
                   cursor="pointer"
                   maxBarSize={28}
                 />
-                {showVisitors ? (
+                {showUniqueIps ? (
                   <Line
                     type="monotone"
-                    dataKey="visitors"
-                    name="Visitors"
-                    stroke={colors.visitors}
+                    dataKey="uniqueIps"
+                    name="Unique IPs"
+                    stroke={colors.uniqueIps}
                     strokeWidth={2}
                     dot={false}
-                    hide={hidden.visitors}
+                    hide={hidden.uniqueIps}
                   />
                 ) : null}
-                {series.length > 2 ? <Brush dataKey="day" height={22} stroke={colors.visitors} travellerWidth={8} /> : null}
+                {series.length > 2 ? <Brush dataKey="day" height={22} stroke={colors.uniqueIps} travellerWidth={8} /> : null}
               </ComposedChart>
             </ResponsiveContainer>
           </div>
@@ -253,10 +251,9 @@ export default function TrafficDashboard({
           emptyText="No country totals yet."
           rows={countries}
           label={(row) => `${trafficCountryFlag(row.country)} ${trafficCountryName(row.country)}`.trim()}
-          count="views"
           minHeight={220}
           colors={colors}
-          fill={colors.visitors}
+          fill={colors.uniqueIps}
           onSelect={(row) => go({ country: row.country, state: null })}
         />
       )}
@@ -264,14 +261,13 @@ export default function TrafficDashboard({
       {country === "US" && !state && (
         <BreakdownChart
           title="U.S. states"
-          description="Click a state bar to see visits from that state."
+          description="Click a state bar to see page views from that state."
           emptyText="No U.S. state totals yet."
           rows={states}
           label={(row) => trafficStateName(row.state)}
-          count="views"
           minHeight={220}
           colors={colors}
-          fill={colors.visitors}
+          fill={colors.uniqueIps}
           onSelect={(row) => go({ country: "US", state: row.state })}
         />
       )}
@@ -283,7 +279,6 @@ export default function TrafficDashboard({
           emptyText="No page totals yet."
           rows={paths}
           label={(row) => row.path}
-          count="views"
           minHeight={220}
           colors={colors}
           fill={colors.views}
@@ -297,10 +292,9 @@ export default function TrafficDashboard({
         emptyText="No device totals yet."
         rows={devices}
         label={(row) => trafficDeviceName(row.device)}
-        count="views"
         minHeight={180}
         colors={colors}
-        fill={colors.visitors}
+        fill={colors.uniqueIps}
       />
 
       <BreakdownChart
@@ -309,7 +303,6 @@ export default function TrafficDashboard({
         emptyText="No browser totals yet."
         rows={browsers}
         label={(row) => trafficBrowserName(row.browser)}
-        count="views"
         minHeight={180}
         colors={colors}
         fill={colors.views}
@@ -321,10 +314,9 @@ export default function TrafficDashboard({
         emptyText="No page views from other sites for this filter yet."
         rows={referrers.rows}
         label={(row) => row.host}
-        count="visits"
         minHeight={180}
         colors={colors}
-        fill={colors.visitors}
+        fill={colors.uniqueIps}
       />
     </div>
   );

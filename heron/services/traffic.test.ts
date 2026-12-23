@@ -26,7 +26,7 @@ async function loadTraffic() {
 }
 
 describe("recordTrafficHit", () => {
-  it("counts views and unique visitors for the day", async () => {
+  it("counts views and unique IPs for the day", async () => {
     const { traffic, sqlite } = await loadTraffic();
     const now = new Date("2026-12-21T12:00:00.000Z");
 
@@ -39,7 +39,7 @@ describe("recordTrafficHit", () => {
     traffic.recordTrafficHit({
       path: "/posts",
       address: "203.0.113.10",
-      userAgent: "Mozilla/5.0",
+      userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)",
       now
     });
     traffic.recordTrafficHit({
@@ -49,15 +49,17 @@ describe("recordTrafficHit", () => {
       now
     });
 
-    const daily = sqlite.prepare("SELECT views, visitors FROM traffic_daily WHERE day = ?").get("2026-12-21") as {
+    const daily = sqlite.prepare("SELECT views, unique_ips AS uniqueIps FROM traffic_daily WHERE day = ?").get("2026-12-21") as {
       views: number;
-      visitors: number;
+      uniqueIps: number;
     };
-    expect(daily).toEqual({ views: 3, visitors: 2 });
+    expect(daily).toEqual({ views: 3, uniqueIps: 2 });
 
-    const hashes = sqlite.prepare("SELECT visitor_hash FROM traffic_visitors").all() as Array<{ visitor_hash: string }>;
+    const hashes = sqlite.prepare("SELECT ip_hash FROM traffic_ip_hashes").all() as Array<{ ip_hash: string }>;
     expect(hashes).toHaveLength(2);
     expect(JSON.stringify(hashes)).not.toContain("203.0.113");
+    const pageHashes = sqlite.prepare("SELECT ip_hash FROM traffic_page_views").all() as Array<{ ip_hash: string }>;
+    expect(new Set(pageHashes.map((row) => row.ip_hash)).size).toBe(2);
     sqlite.close();
   });
 
@@ -83,34 +85,20 @@ describe("recordTrafficHit", () => {
       .get("2026-12-21", "/other") as { views: number } | undefined;
     expect(other?.views).toBeGreaterThan(0);
 
-    sqlite.prepare("INSERT INTO traffic_daily (day, views, visitors) VALUES (?, 4, 2)").run("2026-09-01");
+    sqlite.prepare("INSERT INTO traffic_daily (day, views, unique_ips) VALUES (?, 4, 2)").run("2026-09-01");
     sqlite.prepare("INSERT INTO traffic_paths_daily (day, path, views) VALUES (?, ?, 4)").run("2026-09-01", "/");
-    sqlite.prepare("INSERT INTO traffic_countries_daily (day, country, views, visitors) VALUES (?, ?, 4, 2)").run("2026-09-01", "CN");
+    sqlite.prepare("INSERT INTO traffic_countries_daily (day, country, views, unique_ips) VALUES (?, ?, 4, 2)").run("2026-09-01", "CN");
     sqlite.prepare("INSERT INTO traffic_country_paths_daily (day, country, path, views) VALUES (?, ?, ?, 4)").run("2026-09-01", "CN", "/");
-    sqlite.prepare("INSERT INTO traffic_states_daily (day, state, views, visitors) VALUES (?, ?, 4, 2)").run("2026-09-01", "CA");
+    sqlite.prepare("INSERT INTO traffic_states_daily (day, state, views, unique_ips) VALUES (?, ?, 4, 2)").run("2026-09-01", "CA");
     sqlite.prepare("INSERT INTO traffic_state_paths_daily (day, state, path, views) VALUES (?, ?, ?, 4)").run("2026-09-01", "CA", "/");
-    sqlite.prepare("INSERT INTO traffic_visitors (day, visitor_hash) VALUES (?, ?)").run("2026-12-20", "oldhash");
+    sqlite.prepare("INSERT INTO traffic_ip_hashes (day, ip_hash) VALUES (?, ?)").run("2026-12-20", "oldhash");
     sqlite
       .prepare(
-        `INSERT INTO traffic_visits (
-           visitor_id, country, started_at, last_seen_at, landing_path, referrer_host, device, page_count
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, 1)`
+        `INSERT INTO traffic_page_views (
+           viewed_at, ip_hash, path, country, device, browser
+         ) VALUES (?, ?, ?, ?, ?, ?)`
       )
-      .run(
-        "2f1c0a6e-4b7d-4c91-9a2e-7d5f1b8c3a10",
-        "CN",
-        "2026-09-01T12:00:00.000Z",
-        "2026-09-01T12:00:00.000Z",
-        "/",
-        null,
-        "desktop"
-      );
-    const oldVisit = sqlite.prepare("SELECT id FROM traffic_visits WHERE started_at = ?").get("2026-09-01T12:00:00.000Z") as {
-      id: number;
-    };
-    sqlite
-      .prepare("INSERT INTO traffic_page_views (visit_id, viewed_at, path, country) VALUES (?, ?, ?, ?)")
-      .run(oldVisit.id, "2026-09-01T12:00:00.000Z", "/", "CN");
+      .run("2026-09-01T12:00:00.000Z", "oldhash", "/", "CN", "desktop", "other");
 
     traffic.cleanupTraffic(now);
 
@@ -120,9 +108,8 @@ describe("recordTrafficHit", () => {
     expect(sqlite.prepare("SELECT day FROM traffic_country_paths_daily WHERE day = ?").get("2026-09-01")).toBeUndefined();
     expect(sqlite.prepare("SELECT day FROM traffic_states_daily WHERE day = ?").get("2026-09-01")).toBeUndefined();
     expect(sqlite.prepare("SELECT day FROM traffic_state_paths_daily WHERE day = ?").get("2026-09-01")).toBeUndefined();
-    expect(sqlite.prepare("SELECT day FROM traffic_visitors WHERE day = ?").get("2026-12-20")).toBeUndefined();
-    expect(sqlite.prepare("SELECT id FROM traffic_visits WHERE id = ?").get(oldVisit.id)).toBeUndefined();
-    expect(sqlite.prepare("SELECT id FROM traffic_page_views WHERE visit_id = ?").get(oldVisit.id)).toBeUndefined();
+    expect(sqlite.prepare("SELECT day FROM traffic_ip_hashes WHERE day = ?").get("2026-12-20")).toBeUndefined();
+    expect(sqlite.prepare("SELECT id FROM traffic_page_views WHERE viewed_at = ?").get("2026-09-01T12:00:00.000Z")).toBeUndefined();
     expect(sqlite.prepare("SELECT views FROM traffic_daily WHERE day = ?").get("2026-12-21")).toBeTruthy();
     sqlite.close();
   });
@@ -152,7 +139,7 @@ describe("recordTrafficHit", () => {
 
     const china = traffic.getTrafficReport({ country: "CN", range: 7 }, now);
     expect(china.views).toBe(2);
-    expect(china.visitors).toBe(1);
+    expect(china.uniqueIps).toBe(1);
     expect(china.paths.map((row) => row.path).sort()).toEqual(["/", "/posts"]);
 
     const chinaHome = traffic.getTrafficReport({ country: "CN", path: "/", range: 7 }, now);
@@ -202,7 +189,7 @@ describe("recordTrafficHit", () => {
     const california = traffic.getTrafficReport({ state: "CA", range: 7 }, now);
     expect(california.country).toBe("US");
     expect(california.views).toBe(2);
-    expect(california.visitors).toBe(1);
+    expect(california.uniqueIps).toBe(1);
     expect(california.paths.map((row) => row.path).sort()).toEqual(["/", "/posts"]);
 
     const californiaHome = traffic.getTrafficReport({ state: "CA", path: "/", range: 7 }, now);
@@ -215,15 +202,15 @@ describe("recordTrafficHit", () => {
     expect(unitedStates.states.find((row) => row.state === "VA")?.views).toBe(1);
     expect(unitedStates.states.find((row) => row.state === "CN")).toBeUndefined();
 
-    const visits = traffic.listTrafficVisits({ state: "VA", range: 7 }, now);
-    expect(visits).toHaveLength(1);
-    expect(visits[0]?.country).toBe("US");
-    expect(visits[0]?.state).toBe("VA");
+    const pageViews = traffic.listTrafficPageViews({ state: "VA", range: 7 }, now);
+    expect(pageViews).toHaveLength(1);
+    expect(pageViews[0]?.country).toBe("US");
+    expect(pageViews[0]?.state).toBe("VA");
     expect(JSON.stringify(sqlite.prepare("SELECT * FROM traffic_states_daily").all())).not.toContain("8.8.8");
     sqlite.close();
   });
 
-  it("stores each page view on its own without linking a browser across hits", async () => {
+  it("groups same-day page views by unique IP hash", async () => {
     const { traffic, sqlite } = await loadTraffic();
     const start = new Date("2026-12-21T12:00:00.000Z");
 
@@ -247,23 +234,24 @@ describe("recordTrafficHit", () => {
       now: new Date("2026-12-21T13:00:00.000Z")
     });
 
-    const visits = traffic.listTrafficVisits({ range: 7 }, start);
-    expect(visits).toHaveLength(3);
-    expect(visits.map((visit) => visit.landingPath)).toEqual(["/resume", "/posts", "/"]);
-    expect(visits.every((visit) => visit.pageCount === 1)).toBe(true);
-    expect(visits[2]?.device).toBe("mobile");
-    expect(visits[2]?.browser).toBe("other");
-    expect(visits[2]?.referrerHost).toBe("www.google.com");
-    expect(visits[2]?.country).toBe("CN");
-    expect(new Set(visits.map((visit) => visit.visitorId)).size).toBe(3);
+    const pageViews = traffic.listTrafficPageViews({ range: 7 }, start);
+    expect(pageViews).toHaveLength(3);
+    expect(pageViews.map((pageView) => pageView.path)).toEqual(["/resume", "/posts", "/"]);
+    expect(pageViews[2]?.device).toBe("mobile");
+    expect(pageViews[2]?.browser).toBe("other");
+    expect(pageViews[2]?.referrerHost).toBe("www.google.com");
+    expect(pageViews[2]?.country).toBe("CN");
+    expect(new Set(pageViews.map((pageView) => pageView.ipHash)).size).toBe(1);
 
-    const detail = traffic.getTrafficVisit(visits[2]!.id);
-    expect(detail?.pages.map((page) => page.path)).toEqual(["/"]);
+    const detail = traffic.getTrafficPageView(pageViews[2]!.id);
+    expect(detail?.pages.map((page) => page.path)).toEqual(["/", "/posts", "/resume"]);
 
-    const stored = JSON.stringify({
-      visits: sqlite.prepare("SELECT * FROM traffic_visits").all(),
-      pages: sqlite.prepare("SELECT * FROM traffic_page_views").all()
-    });
+    const filtered = traffic.getTrafficReport({ ip: pageViews[0]!.ipHash, range: 7 }, start);
+    expect(filtered.views).toBe(3);
+    expect(filtered.uniqueIps).toBe(1);
+    expect(filtered.paths.map((row) => row.path).sort()).toEqual(["/", "/posts", "/resume"]);
+
+    const stored = JSON.stringify(sqlite.prepare("SELECT * FROM traffic_page_views").all());
     expect(stored).not.toContain("114.114");
     expect(stored).not.toContain("iPhone");
     sqlite.close();
@@ -302,13 +290,10 @@ describe("recordTrafficHit", () => {
     expect(overview.browsers.find((row) => row.browser === "safari")?.views).toBe(2);
 
     const posts = traffic.getTrafficReport({ path: "/posts", range: 7 }, now);
-    expect(posts.devices).toEqual([{ device: "mobile", views: 1, visitors: 1 }]);
-    expect(posts.browsers).toEqual([{ browser: "safari", views: 1, visitors: 1 }]);
+    expect(posts.devices).toEqual([{ device: "mobile", views: 1, uniqueIps: 1 }]);
+    expect(posts.browsers).toEqual([{ browser: "safari", views: 1, uniqueIps: 1 }]);
 
-    const stored = JSON.stringify({
-      visits: sqlite.prepare("SELECT * FROM traffic_visits").all(),
-      pages: sqlite.prepare("SELECT * FROM traffic_page_views").all()
-    });
+    const stored = JSON.stringify(sqlite.prepare("SELECT * FROM traffic_page_views").all());
     expect(stored).toContain("chrome");
     expect(stored).toContain("safari");
     expect(stored).not.toContain("Chrome/120");
@@ -331,8 +316,8 @@ describe("recordTrafficHit", () => {
 
     expect(traffic.getTrafficReport({ range: 7 }, now).referrers).toEqual({
       rows: [],
-      referredVisits: 0,
-      totalVisits: 0
+      referredViews: 0,
+      totalViews: 0
     });
 
     hit("/", "www.google.com", new Date("2026-12-21T09:00:00.000Z"));
@@ -343,22 +328,22 @@ describe("recordTrafficHit", () => {
 
     expect(traffic.getTrafficReport({ range: 7 }, now).referrers).toEqual({
       rows: [
-        { host: "www.google.com", visits: 3, visitors: 3 },
-        { host: "github.com", visits: 1, visitors: 1 }
+        { host: "www.google.com", views: 3, uniqueIps: 1 },
+        { host: "github.com", views: 1, uniqueIps: 1 }
       ],
-      referredVisits: 4,
-      totalVisits: 5
+      referredViews: 4,
+      totalViews: 5
     });
     expect(traffic.getTrafficReport({ path: "/posts", range: 7 }, now).referrers).toEqual({
-      rows: [{ host: "www.google.com", visits: 1, visitors: 1 }],
-      referredVisits: 1,
-      totalVisits: 1
+      rows: [{ host: "www.google.com", views: 1, uniqueIps: 1 }],
+      referredViews: 1,
+      totalViews: 1
     });
-    expect(traffic.getTrafficReport({ country: "US", range: 7 }, now).referrers.totalVisits).toBe(0);
+    expect(traffic.getTrafficReport({ country: "US", range: 7 }, now).referrers.totalViews).toBe(0);
     sqlite.close();
   });
 
-  it("uses the same scoped path buckets for the report and the visit list", async () => {
+  it("uses the same scoped path buckets for the report and the page-view list", async () => {
     const { traffic, sqlite } = await loadTraffic();
     const now = new Date("2026-12-22T12:00:00.000Z");
     const day = "2026-12-21";
@@ -395,8 +380,8 @@ describe("recordTrafficHit", () => {
       const report = traffic.getTrafficReport(query, now);
       expect(report.devices[0]?.views).toBe(1);
       expect(report.browsers[0]?.views).toBe(1);
-      expect(report.referrers.totalVisits).toBe(1);
-      expect(traffic.listTrafficVisits(query, now)).toHaveLength(1);
+      expect(report.referrers.totalViews).toBe(1);
+      expect(traffic.listTrafficPageViews(query, now)).toHaveLength(1);
     }
 
     expect(traffic.getTrafficReport({ day, path: "/resume" }, now).views).toBe(1);
@@ -404,7 +389,7 @@ describe("recordTrafficHit", () => {
 
     const wrongBucket = { day, state: "CA", path: "/posts" };
     expect(traffic.getTrafficReport(wrongBucket, now).views).toBe(0);
-    expect(traffic.listTrafficVisits(wrongBucket, now)).toEqual([]);
+    expect(traffic.listTrafficPageViews(wrongBucket, now)).toEqual([]);
     sqlite.close();
   });
 
@@ -415,25 +400,25 @@ describe("recordTrafficHit", () => {
     sqlite.exec(`
       INSERT INTO traffic_paths_daily (day, path, views)
       VALUES ('${day}', '/posts', 2), ('${day}', '/albums', 2), ('2026-12-22', '/other', 99);
-      INSERT INTO traffic_countries_daily (day, country, views, visitors)
+      INSERT INTO traffic_countries_daily (day, country, views, unique_ips)
       VALUES ('${day}', 'US', 2, 1), ('${day}', 'FR', 2, 2), ('2026-12-22', 'GB', 99, 2);
-      INSERT INTO traffic_states_daily (day, state, views, visitors)
+      INSERT INTO traffic_states_daily (day, state, views, unique_ips)
       VALUES ('${day}', 'NY', 1, 0), ('${day}', 'CA', 1, 1), ('2026-12-22', 'WA', 99, 2);
     `);
     const report = traffic.getTrafficReport({ day }, now);
     expect(report.paths).toEqual([{ path: "/albums", views: 2 }, { path: "/posts", views: 2 }]);
     expect(report.countries).toEqual([
-      { country: "FR", views: 2, visitors: 2 },
-      { country: "US", views: 2, visitors: 1 }
+      { country: "FR", views: 2, uniqueIps: 2 },
+      { country: "US", views: 2, uniqueIps: 1 }
     ]);
     expect(traffic.getTrafficReport({ day, country: "US" }, now).states).toEqual([
-      { state: "CA", views: 1, visitors: 1 },
-      { state: "NY", views: 1, visitors: 0 }
+      { state: "CA", views: 1, uniqueIps: 1 },
+      { state: "NY", views: 1, uniqueIps: 0 }
     ]);
     sqlite.close();
   });
 
-  it("counts every referred visit when the referrer list is cut off", async () => {
+  it("counts every referred page view when the referrer list is cut off", async () => {
     const { traffic, sqlite } = await loadTraffic();
     const now = new Date("2026-12-21T12:00:00.000Z");
     for (let i = 0; i < 25; i += 1) {
@@ -448,8 +433,8 @@ describe("recordTrafficHit", () => {
 
     const { referrers } = traffic.getTrafficReport({ range: 7 }, now);
     expect(referrers.rows).toHaveLength(20);
-    expect(referrers.referredVisits).toBe(25);
-    expect(referrers.totalVisits).toBe(25);
+    expect(referrers.referredViews).toBe(25);
+    expect(referrers.totalViews).toBe(25);
     sqlite.close();
   });
 
@@ -506,26 +491,27 @@ describe("recordTrafficHit", () => {
       now: new Date("2026-12-22T00:05:00.000Z")
     });
 
-    const otherVisits = traffic.listTrafficVisits(
+    const otherPageViews = traffic.listTrafficPageViews(
       { day: "2026-12-21", path: "/other" },
       new Date("2026-12-22T00:05:00.000Z")
     );
-    expect(otherVisits).toHaveLength(1);
-    expect(traffic.getTrafficVisit(otherVisits[0]!.id)?.pages.map((page) => page.path)).toEqual(["/missing"]);
+    expect(otherPageViews).toHaveLength(1);
+    expect(traffic.getTrafficPageView(otherPageViews[0]!.id)?.pages.map((page) => page.path)).toEqual(["/missing"]);
 
-    const nextDay = traffic.listTrafficVisits(
+    const nextDay = traffic.listTrafficPageViews(
       { day: "2026-12-22" },
       new Date("2026-12-22T00:05:00.000Z")
     );
     expect(nextDay).toHaveLength(1);
+    expect(traffic.getTrafficPageView(nextDay[0]!.id)?.pages.map((page) => page.path)).toEqual(["/posts"]);
 
-    const nextDayHome = traffic.listTrafficVisits(
+    const nextDayHome = traffic.listTrafficPageViews(
       { day: "2026-12-22", path: "/missing" },
       new Date("2026-12-22T00:05:00.000Z")
     );
     expect(nextDayHome).toHaveLength(0);
 
-    const nextDayPosts = traffic.listTrafficVisits(
+    const nextDayPosts = traffic.listTrafficPageViews(
       { day: "2026-12-22", path: "/posts" },
       new Date("2026-12-22T00:05:00.000Z")
     );
@@ -549,11 +535,11 @@ describe("recordTrafficHit", () => {
       now: new Date("2026-12-23T01:10:00.000Z")
     });
 
-    const overflow = traffic.listTrafficVisits(
+    const overflow = traffic.listTrafficPageViews(
       { day: "2026-12-23", country: "ZZ" },
       new Date("2026-12-23T01:10:00.000Z")
     );
-    expect(overflow.some((visit) => visit.country === "FR")).toBe(true);
+    expect(overflow.some((pageView) => pageView.country === "FR")).toBe(true);
     sqlite.close();
   });
 

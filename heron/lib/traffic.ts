@@ -1,11 +1,12 @@
-import { createHmac, randomUUID } from "node:crypto";
+import { createHmac } from "node:crypto";
 
 export const TRAFFIC_RETENTION_DAYS = 90;
 export const TRAFFIC_PATH_LIMIT_PER_DAY = 40;
 export const TRAFFIC_OTHER_PATH = "/other";
 export const TRAFFIC_VISITOR_COOKIE = "heron_vid";
-export const TRAFFIC_VISIT_LIST_LIMIT = 40;
+export const TRAFFIC_PAGE_VIEW_LIST_LIMIT = 40;
 export const TRAFFIC_REFERRER_LIST_LIMIT = 20;
+const TRAFFIC_IP_HASH = /^[0-9a-f]{128}$/;
 
 const SAFE_VISIT_PATH = /^\/(?:[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*)?$/;
 
@@ -93,7 +94,7 @@ export function normalizeTrafficPath(raw: unknown): string | null {
 }
 
 /**
- * Visit detail keeps a safe public path so an admin can see the pages in a visit.
+ * Page-view detail keeps a safe public path so an admin can see the pages from one unique IP.
  * Unsafe or oversized values still collapse to `/other`.
  */
 export function normalizeVisitPath(raw: unknown): string | null {
@@ -107,10 +108,6 @@ export function normalizeVisitPath(raw: unknown): string | null {
   }
 
   return path;
-}
-
-export function createTrafficVisitorId(): string {
-  return randomUUID();
 }
 
 export const TRAFFIC_DEVICES = ["desktop", "mobile", "tablet"] as const;
@@ -207,18 +204,23 @@ export function normalizeReferrerHost(raw: unknown, siteHost: string | null): st
 }
 
 /**
- * Daily visitor key. HMAC-SHA3-512 keeps a 512-bit digest so Grover's algorithm
- * still leaves 256-bit preimage resistance. The raw address and user agent are
- * never stored.
+ * Daily unique-IP key. HMAC-SHA3-512 keeps a 512-bit digest so Grover's algorithm
+ * still leaves 256-bit preimage resistance. The raw address is never stored.
+ * The day is part of the input, so the same address gets a new hash after UTC midnight.
  */
-export function hashTrafficVisitor(
+export function hashTrafficIp(
   day: string,
   address: string,
-  userAgent: string | null,
   secret = process.env.NEXTAUTH_SECRET || "heron-traffic"
 ): string {
-  return createHmac("sha3-512", secret)
-    .update(`${day}|${address}|${(userAgent || "").slice(0, 120)}`)
-    .digest("hex");
+  return createHmac("sha3-512", secret).update(`${day}|${address}`).digest("hex");
+}
+
+export function isTrafficIpHash(value: unknown): value is string {
+  return typeof value === "string" && TRAFFIC_IP_HASH.test(value);
+}
+
+export function trafficIpLabel(ipHash: string): string {
+  return `IP ${ipHash.slice(0, 8)}`;
 }
 

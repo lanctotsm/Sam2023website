@@ -103,6 +103,7 @@ test.describe("Admin authentication UI", () => {
         await expect(page.getByRole("heading", { name: "Recent page views" })).toHaveCount(0);
         await expect(page.getByText(/older than 90 days/)).toBeVisible();
         await expect(page.getByText(/No visitor cookie is set/)).toBeVisible();
+        await expect(page.getByText(/unique IP/i).first()).toBeVisible();
         await expect(
             page.getByText("Samuel Lanctot uses the IP2Location LITE database for")
         ).toBeVisible();
@@ -116,19 +117,23 @@ test.describe("Admin authentication UI", () => {
         );
     });
 
-    test("opening a recent page view shows that page without a visitor filter", async ({ page }) => {
-        const beacon = page.waitForResponse((response) => response.url().endsWith("/api/traffic"));
+    test("opening a recent page view shows that unique IP sequence", async ({ page }) => {
+        const first = page.waitForResponse((response) => response.url().endsWith("/api/traffic"));
         await page.goto("/resume");
-        await beacon;
+        await first;
+        const second = page.waitForResponse((response) => response.url().endsWith("/api/traffic"));
+        await page.goto("/posts");
+        await second;
         await loginAsDevAdmin(page);
         await page.goto("/admin/traffic");
 
         await expect(page.getByRole("heading", { name: "Recent page views" })).toBeVisible();
-        await expect(page.locator("tbody").getByRole("link", { name: /^Visitor / })).toHaveCount(0);
+        await expect(page.locator("tbody").getByRole("link", { name: /^IP / }).first()).toBeVisible();
         await page.locator("tbody tr").filter({ hasText: "/resume" }).first().getByRole("link").first().click();
-        await expect(page).toHaveURL(/visit=/);
+        await expect(page).toHaveURL(/view=/);
         await expect(page).not.toHaveURL(/visitor=/);
         await expect(page.getByRole("heading", { name: /^Page view / })).toBeVisible();
-        await expect(page.locator("#visit").getByText("/resume")).toBeVisible();
+        await expect(page.locator("#view").getByText("/resume")).toBeVisible();
+        await expect(page.locator("#view").getByText("/posts")).toBeVisible();
     });
 });
