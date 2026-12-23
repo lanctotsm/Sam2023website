@@ -311,8 +311,11 @@ export function findMarkdownImageIndex(
   return -1;
 }
 
-export function findMarkdownImageIndexAtCursor(markdown: string, cursor: number): number {
-  const images = findMarkdownImages(markdown);
+export function findMarkdownImageIndexAtCursor(
+  markdown: string,
+  cursor: number,
+  images: readonly MarkdownImageMatch[] = findMarkdownImages(markdown)
+): number {
   const inside = images.findIndex((image) => cursor >= image.start && cursor <= image.end);
   if (inside !== -1) return inside;
 

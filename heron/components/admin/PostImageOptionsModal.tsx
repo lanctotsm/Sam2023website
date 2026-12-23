@@ -1,19 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import {
-  IMAGE_SIZE_BOUNDS,
-  IMAGE_SIZE_PRESETS,
-  imageDisplayCssWidth,
-  parseImageDisplaySize,
-  sizesEqual,
-  type ImageDisplaySize,
-  type ImagePlacement
-} from "@/lib/markdown-images";
-import {
-  adminInputClass as inputClass,
-  adminLabelClass as labelClass
-} from "@/lib/admin-ui";
+import type { ImageDisplaySize, ImagePlacement } from "@/lib/markdown-images";
+import { adminLabelClass as labelClass } from "@/lib/admin-ui";
+import PostImageSizeControls, { PostImageSizeError, usePostImageSize } from "./PostImageSizeControls";
 
 export type PostImageOptionsValue = {
   size: ImageDisplaySize | null;
@@ -34,11 +24,40 @@ type PostImageOptionsModalProps = {
   onReplaceFromLibrary?: () => void;
 };
 
-const SIZE_OPTIONS = [...IMAGE_SIZE_PRESETS, { id: "custom", label: "Custom" }];
+function PostImageReplacementControls({
+  onReplaceUpload,
+  onReplaceFromLibrary
+}: Pick<PostImageOptionsModalProps, "onReplaceUpload" | "onReplaceFromLibrary">) {
+  if (!onReplaceUpload && !onReplaceFromLibrary) return null;
 
-function presetIdForSize(size: ImageDisplaySize | null): string {
-  const match = IMAGE_SIZE_PRESETS.find((preset) => sizesEqual(preset.size, size));
-  return match?.id ?? "custom";
+  return (
+    <div>
+      <p className={labelClass}>Replace image file</p>
+      <p className="mt-1 text-xs text-olive dark:text-dark-muted">
+        Upload a different file to swap the picture in this post. Display size stays the same unless you change it above.
+      </p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {onReplaceUpload && (
+          <button
+            type="button"
+            onClick={onReplaceUpload}
+            className="rounded-lg border border-chestnut bg-transparent px-3 py-1.5 text-sm text-chestnut transition hover:bg-chestnut/5 dark:border-dark-text dark:text-dark-text dark:hover:bg-dark-bg"
+          >
+            Upload replacement
+          </button>
+        )}
+        {onReplaceFromLibrary && (
+          <button
+            type="button"
+            onClick={onReplaceFromLibrary}
+            className="rounded-lg border border-chestnut bg-transparent px-3 py-1.5 text-sm text-chestnut transition hover:bg-chestnut/5 dark:border-dark-text dark:text-dark-text dark:hover:bg-dark-bg"
+          >
+            Choose from library
+          </button>
+        )}
+      </div>
+    </div>
+  );
 }
 
 export default function PostImageOptionsModal({
@@ -55,39 +74,16 @@ export default function PostImageOptionsModal({
   onReplaceFromLibrary
 }: PostImageOptionsModalProps) {
   const [placement, setPlacement] = useState<ImagePlacement>(initialPlacement);
-  const [presetId, setPresetId] = useState(() => presetIdForSize(initialSize));
-  const [customValue, setCustomValue] = useState(
-    initialSize ? String(initialSize.value) : "320"
-  );
-  const [customUnit, setCustomUnit] = useState<"px" | "%">(initialSize?.unit ?? "px");
-  const [showCustomError, setShowCustomError] = useState(false);
+  const sizeOptions = usePostImageSize(initialSize);
 
   if (!isOpen) return null;
 
-  const isCustom = presetId === "custom";
-  const size = isCustom
-    ? parseImageDisplaySize(`${customValue}${customUnit}`)
-    : IMAGE_SIZE_PRESETS.find((preset) => preset.id === presetId)?.size ?? null;
-  const invalidCustomSize = isCustom && !size;
-  const { min, max } = IMAGE_SIZE_BOUNDS[customUnit];
-
-  const applyPreset = (id: string) => {
-    setPresetId(id);
-    setShowCustomError(false);
-  };
-
-  const applyCustom = (value: string, unit: "px" | "%") => {
-    setCustomValue(value);
-    setCustomUnit(unit);
-    setShowCustomError(true);
-  };
-
   const handleConfirm = () => {
-    if (invalidCustomSize) {
-      setShowCustomError(true);
+    if (sizeOptions.isInvalid) {
+      sizeOptions.revealError();
       return;
     }
-    onConfirm({ size, placement });
+    onConfirm({ size: sizeOptions.size, placement });
   };
 
   const title = mode === "resize"
@@ -130,62 +126,7 @@ export default function PostImageOptionsModal({
             </div>
           )}
 
-          <fieldset>
-            <legend className={labelClass}>Display size</legend>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {SIZE_OPTIONS.map(({ id, label }) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => applyPreset(id)}
-                  className={`rounded-lg border px-3 py-1.5 text-sm transition ${
-                    presetId === id
-                      ? "border-chestnut bg-chestnut text-desert-tan dark:border-dark-text dark:bg-dark-text dark:text-dark-bg"
-                      : "border-chestnut bg-transparent text-chestnut hover:bg-chestnut/5 dark:border-dark-text dark:text-dark-text dark:hover:bg-dark-bg"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            {isCustom && (
-              <div className="mt-3 flex items-end gap-2">
-                <div className="flex-1">
-                  <label htmlFor="post-image-custom-width" className={labelClass}>
-                    Width
-                  </label>
-                  <input
-                    id="post-image-custom-width"
-                    className={inputClass}
-                    type="number"
-                    min={min}
-                    max={max}
-                    value={customValue}
-                    onChange={(event) => applyCustom(event.target.value, customUnit)}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="post-image-custom-unit" className={labelClass}>
-                    Unit
-                  </label>
-                  <select
-                    id="post-image-custom-unit"
-                    className={inputClass}
-                    value={customUnit}
-                    onChange={(event) => applyCustom(customValue, event.target.value as "px" | "%")}
-                  >
-                    <option value="px">px</option>
-                    <option value="%">%</option>
-                  </select>
-                </div>
-              </div>
-            )}
-            <p className="mt-2 text-xs text-olive dark:text-dark-muted">
-              {size
-                ? `The image will display at ${imageDisplayCssWidth(size)} wide.`
-                : "The image will use the full content width."}
-            </p>
-          </fieldset>
+          <PostImageSizeControls options={sizeOptions} />
 
           <fieldset>
             <legend className={labelClass}>Placement</legend>
@@ -211,7 +152,7 @@ export default function PostImageOptionsModal({
                   checked={placement === "inline"}
                   onChange={() => {
                     setPlacement("inline");
-                    if (presetId === "full") applyPreset("small");
+                    if (sizeOptions.presetId === "full") sizeOptions.applyPreset("small");
                   }}
                 />
                 <span>
@@ -224,40 +165,14 @@ export default function PostImageOptionsModal({
             </div>
           </fieldset>
 
-          {mode === "resize" && (onReplaceUpload || onReplaceFromLibrary) && (
-            <div>
-              <p className={labelClass}>Replace image file</p>
-              <p className="mt-1 text-xs text-olive dark:text-dark-muted">
-                Upload a different file to swap the picture in this post. Display size stays the same unless you change it above.
-              </p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {onReplaceUpload && (
-                  <button
-                    type="button"
-                    onClick={onReplaceUpload}
-                    className="rounded-lg border border-chestnut bg-transparent px-3 py-1.5 text-sm text-chestnut transition hover:bg-chestnut/5 dark:border-dark-text dark:text-dark-text dark:hover:bg-dark-bg"
-                  >
-                    Upload replacement
-                  </button>
-                )}
-                {onReplaceFromLibrary && (
-                  <button
-                    type="button"
-                    onClick={onReplaceFromLibrary}
-                    className="rounded-lg border border-chestnut bg-transparent px-3 py-1.5 text-sm text-chestnut transition hover:bg-chestnut/5 dark:border-dark-text dark:text-dark-text dark:hover:bg-dark-bg"
-                  >
-                    Choose from library
-                  </button>
-                )}
-              </div>
-            </div>
+          {mode === "resize" && (
+            <PostImageReplacementControls
+              onReplaceUpload={onReplaceUpload}
+              onReplaceFromLibrary={onReplaceFromLibrary}
+            />
           )}
 
-          {showCustomError && invalidCustomSize && (
-            <p className="text-sm text-copper dark:text-copper-light">
-              Enter a width from {min}{customUnit} to {max}{customUnit}.
-            </p>
-          )}
+          <PostImageSizeError options={sizeOptions} />
         </div>
 
         <div className="flex justify-end gap-3 border-t border-desert-tan-dark p-4 dark:border-dark-muted">
