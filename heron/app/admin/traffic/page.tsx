@@ -62,17 +62,30 @@ function parseIpHash(value: string | undefined): string | null {
   return isTrafficIpHash(value) ? value : null;
 }
 
-function uniqueIpLabel(count: number): string {
+function uniqueIpLabel(count: number, summedDays = false): string {
+  if (summedDays) {
+    return count === 1 ? "1 daily unique IP" : `${count} daily unique IPs`;
+  }
   return count === 1 ? "1 unique IP" : `${count} unique IPs`;
 }
 
-function StatCard({ label, views, uniqueIps }: { label: string; views: number; uniqueIps: number | null }) {
+function StatCard({
+  label,
+  views,
+  uniqueIps,
+  summedDays = false
+}: {
+  label: string;
+  views: number;
+  uniqueIps: number | null;
+  summedDays?: boolean;
+}) {
   return (
     <div className="rounded-xl border border-desert-tan-dark bg-surface p-4 text-center shadow-[0_2px_8px_rgba(72,9,3,0.08)] dark:border-dark-muted dark:bg-dark-surface">
       <h3 className="mb-2 text-sm uppercase tracking-wide text-olive-dark dark:text-dark-muted">{label}</h3>
       <p className="mb-1 text-4xl font-bold text-chestnut dark:text-dark-text">{views}</p>
       <p className="m-0 text-sm text-olive dark:text-dark-muted">
-        {uniqueIps == null ? "page views" : uniqueIpLabel(uniqueIps)}
+        {uniqueIps == null ? "page views" : uniqueIpLabel(uniqueIps, summedDays)}
       </p>
     </div>
   );
@@ -142,18 +155,23 @@ function TrafficFilterLinks({ filters, filtered }: { filters: TrafficFilters; fi
 
 function TrafficStats({ report, showFilteredStats }: { report: TrafficReport; showFilteredStats: boolean }) {
   const stats = showFilteredStats
-    ? [{ label: report.day ?? `Last ${report.range} days`, views: report.views, uniqueIps: report.uniqueIps }]
+    ? [{
+        label: report.day ?? `Last ${report.range} days`,
+        views: report.views,
+        uniqueIps: report.uniqueIps,
+        summedDays: report.day == null
+      }]
     : [
-        { label: "Today", ...report.today },
-        { label: "Last 7 days", ...report.last7 },
-        { label: "Last 30 days", ...report.last30 },
-        { label: "Last 90 days", ...report.last90 }
+        { label: "Today", ...report.today, summedDays: false },
+        { label: "Last 7 days", ...report.last7, summedDays: true },
+        { label: "Last 30 days", ...report.last30, summedDays: true },
+        { label: "Last 90 days", ...report.last90, summedDays: true }
       ];
 
   return (
     <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-4">
-      {stats.map(({ label, views, uniqueIps }) => (
-        <StatCard key={label} label={label} views={views} uniqueIps={uniqueIps} />
+      {stats.map(({ label, views, uniqueIps, summedDays }) => (
+        <StatCard key={label} label={label} views={views} uniqueIps={uniqueIps} summedDays={summedDays} />
       ))}
     </div>
   );

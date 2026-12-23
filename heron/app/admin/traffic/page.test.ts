@@ -98,6 +98,7 @@ describe("admin traffic page", () => {
     expect(getTrafficReport).toHaveBeenCalledWith(expect.objectContaining({ range: 30 }));
     expect(html).toContain("Recent page views");
     expect(html).toContain("1 unique IP");
+    expect(html).toContain("1 daily unique IP");
     expect(html).not.toContain("Clear filters");
     expect(html).not.toContain("By individual visitor");
     expect(listTrafficPageViews).toHaveBeenCalledOnce();
@@ -138,6 +139,9 @@ describe("admin traffic page", () => {
     expect(html).toContain(">Page view 15</h3>");
     expect(html).toContain(`>${label}</h3>`);
     expect(html).toContain(">3</p>");
+    if (normalized.uniqueIps !== null) {
+      expect(html).toContain(normalized.day ? "1 unique IP" : "1 daily unique IP");
+    }
     expect(html).not.toContain(">Today</h3>");
     expect(html).not.toContain(">Last 90 days</h3>");
   });
@@ -148,6 +152,8 @@ describe("admin traffic page", () => {
     expect(html).toContain(">Page view 15</h3>");
     expect(html).toContain(">Today</h3>");
     expect(html).toContain(">Last 90 days</h3>");
+    expect(html).toContain("1 unique IP");
+    expect(html).toContain("1 daily unique IP");
     expect(links(html)).toContainEqual({ text: "Clear filters", href: "/admin/traffic", current: false });
   });
 
