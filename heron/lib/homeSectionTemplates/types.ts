@@ -50,11 +50,28 @@ export type ContactSectionData = {
     links: ContactLink[];
 };
 
-export type HomeSectionTemplateId = "banner" | "text-block" | "card-grid" | "tag-list" | "contact";
+export type RecentChangesSectionData = {
+    heading: string;
+    /** How many newest posts and albums to show. Recency is by count, not a date window. */
+    limit: number;
+};
+
+export const DEFAULT_RECENT_CHANGES_LIMIT = 6;
+export const MIN_RECENT_CHANGES_LIMIT = 1;
+export const MAX_RECENT_CHANGES_LIMIT = 20;
+
+export type HomeSectionTemplateId =
+    | "banner"
+    | "text-block"
+    | "card-grid"
+    | "tag-list"
+    | "contact"
+    | "recent-changes";
 
 export type HomeSectionTemplateData =
     | BannerSectionData
     | TextBlockSectionData
     | CardGridSectionData
     | TagListSectionData
-    | ContactSectionData;
+    | ContactSectionData
+    | RecentChangesSectionData;

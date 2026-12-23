@@ -1,0 +1,137 @@
+import { describe, expect, it } from "vitest";
+import {
+  defaultFutureDateTimeLocal,
+  fromDateTimeLocal,
+  inferPublishTiming,
+  isLivePost,
+  isScheduledPost,
+  publishSuccessMessage,
+  resolvePublishFields,
+  toDateTimeLocal
+} from "./post-publish";
+
+const now = new Date("2026-12-22T18:00:00.000Z");
+
+describe("toDateTimeLocal / fromDateTimeLocal", () => {
+  it("round-trips an ISO timestamp at minute precision", () => {
+    const iso = "2026-12-23T14:30:00.000Z";
+    const local = toDateTimeLocal(iso);
+    expect(local).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
+    expect(fromDateTimeLocal(local)).toBe(iso);
+  });
+
+  it("returns empty or null for missing values", () => {
+    expect(toDateTimeLocal(null)).toBe("");
+    expect(toDateTimeLocal("not-a-date")).toBe("");
+    expect(fromDateTimeLocal("")).toBeNull();
+    expect(fromDateTimeLocal("not-a-date")).toBeNull();
+  });
+});
+
+describe("inferPublishTiming", () => {
+  it("selects Schedule in future only for posts that are still waiting to go live", () => {
+    expect(inferPublishTiming("draft", null, now)).toBe("now");
+    expect(inferPublishTiming("archived", "2026-12-01T00:00:00.000Z", now)).toBe("now");
+    expect(inferPublishTiming("published", null, now)).toBe("now");
+    expect(inferPublishTiming("published", "2026-12-01T00:00:00.000Z", now)).toBe("now");
+    expect(inferPublishTiming("published", "2026-12-23T14:30:00.000Z", now)).toBe("future");
+  });
+});
+
+describe("isScheduledPost / isLivePost", () => {
+  it("treats a future published_at as scheduled and hidden", () => {
+    expect(isScheduledPost("published", "2026-12-23T14:30:00.000Z", now)).toBe(true);
+    expect(isLivePost("published", "2026-12-23T14:30:00.000Z", now)).toBe(false);
+  });
+
+  it("treats a published post with no date as live", () => {
+    expect(isLivePost("published", null, now)).toBe(true);
+    expect(isScheduledPost("published", null, now)).toBe(false);
+  });
+});
+
+describe("resolvePublishFields", () => {
+  it("saves a draft without changing an existing publish date", () => {
+    expect(
+      resolvePublishFields({
+        choice: "draft",
+        scheduledLocal: "",
+        existingPublishedAt: "2026-12-01T00:00:00.000Z",
+        now
+      })
+    ).toEqual({
+      ok: true,
+      status: "draft",
+      publishedAt: "2026-12-01T00:00:00.000Z"
+    });
+  });
+
+  it("leaves the Post Now timestamp to the server", () => {
+    expect(
+      resolvePublishFields({
+        choice: "now",
+        scheduledLocal: toDateTimeLocal("2026-12-23T14:30:00.000Z"),
+        existingPublishedAt: "2026-12-23T14:30:00.000Z",
+        now
+      })
+    ).toEqual({ ok: true, status: "published", publishedAt: null, publishNow: true });
+  });
+
+  it("requires a future date when posting in the future", () => {
+    expect(
+      resolvePublishFields({
+        choice: "future",
+        scheduledLocal: "",
+        now
+      })
+    ).toEqual({
+      ok: false,
+      error: "Pick a date and time for this post to go live."
+    });
+
+    const pastLocal = toDateTimeLocal("2026-12-01T00:00:00.000Z");
+    expect(
+      resolvePublishFields({
+        choice: "future",
+        scheduledLocal: pastLocal,
+        now
+      })
+    ).toEqual({
+      ok: false,
+      error: "Choose a future date and time, or post it now."
+    });
+  });
+
+  it("schedules a published post for a future local time", () => {
+    const futureIso = "2026-12-23T14:30:00.000Z";
+    expect(
+      resolvePublishFields({
+        choice: "future",
+        scheduledLocal: toDateTimeLocal(futureIso),
+        existingPublishedAt: null,
+        now
+      })
+    ).toEqual({
+      ok: true,
+      status: "published",
+      publishedAt: futureIso
+    });
+  });
+});
+
+describe("defaultFutureDateTimeLocal", () => {
+  it("returns a local datetime later than now", () => {
+    const local = defaultFutureDateTimeLocal(now);
+    const iso = fromDateTimeLocal(local);
+    expect(iso).toBeTruthy();
+    expect(Date.parse(iso!)).toBeGreaterThan(now.getTime());
+  });
+});
+
+describe("publish success messages", () => {
+  it("includes the go-live time when a post is scheduled", () => {
+    expect(publishSuccessMessage("future", "2026-12-23T14:30:00.000Z")).toMatch(
+      /^Post scheduled for /
+    );
+  });
+});

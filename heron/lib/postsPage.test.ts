@@ -153,4 +153,20 @@ describe("parsePostsPageConfig", () => {
             (config.sections.find((s) => s.id === "feed-private")?.data as { feedUrl: string }).feedUrl
         ).toBe("");
     });
+
+    it("ignores homepage-only recent-changes sections", () => {
+        const raw = JSON.stringify({
+            showPosts: true,
+            sections: createDefaultPostsPageConfig().sections.concat({
+                id: "home-feed",
+                templateId: "recent-changes" as never,
+                label: "Recent changes",
+                removable: true,
+                data: { heading: "Recent changes", limit: 6 },
+            }),
+            sectionOrder: [DEFAULT_POSTS_LIST_SECTION_ID, "home-feed"],
+        });
+        const config = parsePostsPageConfig(raw);
+        expect(config.sections.some((section) => section.id === "home-feed")).toBe(false);
+    });
 });

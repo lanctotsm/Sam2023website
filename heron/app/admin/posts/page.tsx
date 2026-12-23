@@ -33,32 +33,24 @@ import AdminPostsList from "@/components/admin/AdminPostsList";
 import MarkdownToolbar, { applyMarkdownFormat, getShortcutFormat } from "@/components/admin/MarkdownToolbar";
 import MediaSelectModal from "@/components/admin/MediaSelectModal";
 import PostImageOptionsModal from "@/components/admin/PostImageOptionsModal";
+import PostPublishActions from "@/components/admin/PostPublishActions";
+import {
+  inferPublishTiming,
+  isLivePost,
+  publishSuccessMessage,
+  resolvePublishFields,
+  toDateTimeLocal,
+  type PublishChoice,
+  type PublishTiming
+} from "@/lib/post-publish";
 
 const emptyPost = {
   title: "",
   slug: "",
   summary: "",
   markdown: "",
-  status: "draft",
-  published_at: "",
   metadata: {} as Record<string, string>
 };
-
-function toDateTimeLocal(isoString?: string | null) {
-  if (!isoString) return "";
-  const d = new Date(isoString);
-  if (isNaN(d.getTime())) return "";
-  // Adjust for local timezone offset to show correct local time in input
-  const tzOffset = d.getTimezoneOffset() * 60000;
-  return new Date(d.getTime() - tzOffset).toISOString().slice(0, 16);
-}
-
-function fromDateTimeLocal(localString?: string) {
-  if (!localString) return null;
-  const d = new Date(localString);
-  if (isNaN(d.getTime())) return null;
-  return d.toISOString();
-}
 
 type PendingInsertImage = {
   id: number;
@@ -80,9 +72,14 @@ export default function AdminPostsPage() {
   const searchParams = useSearchParams();
   const [posts, setPosts] = useState<Post[]>([]);
   const [form, setForm] = useState(emptyPost);
+  const [publishTiming, setPublishTiming] = useState<PublishTiming>("now");
+  const [scheduledLocal, setScheduledLocal] = useState("");
+  const [existingStatus, setExistingStatus] = useState<string | null>(null);
+  const [existingPublishedAt, setExistingPublishedAt] = useState<string | null>(null);
   const [ownedImageIds, setOwnedImageIds] = useState<number[] | null>([]);
   const [editingId, setEditingId] = useState<number | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState<PublishChoice | null>(null);
+  const loading = saving !== null;
   const [loadingEdit, setLoadingEdit] = useState(false);
   const [uploadingInline, setUploadingInline] = useState(false);
   const [error, setError] = useState("");
@@ -126,13 +123,39 @@ export default function AdminPostsPage() {
     }
   }, [searchParams, posts]);
 
-  const handleSubmit = async () => {
-    setLoading(true);
+  const resetEditor = () => {
+    setEditingId(null);
+    setForm(emptyPost);
+    setPublishTiming("now");
+    setScheduledLocal("");
+    setExistingStatus(null);
+    setExistingPublishedAt(null);
+    setOwnedImageIds([]);
+    setError("");
+    setNewMetaKey("");
+    setNewMetaValue("");
+  };
+
+  const savePost = async (choice: PublishChoice) => {
+    const resolved = resolvePublishFields({
+      choice,
+      scheduledLocal,
+      existingPublishedAt
+    });
+    if (!resolved.ok) {
+      setError(resolved.error);
+      toast.error(resolved.error);
+      return;
+    }
+
+    setSaving(choice);
     setError("");
     try {
       const payload = {
         ...form,
-        published_at: fromDateTimeLocal(form.published_at),
+        status: resolved.status,
+        published_at: resolved.publishedAt,
+        publish_now: resolved.publishNow,
         inline_image_ids: ownedImageIds || []
       };
 
@@ -142,20 +165,18 @@ export default function AdminPostsPage() {
           body: JSON.stringify(payload)
         });
         setPosts((prev) => prev.map((p) => (p.id === editingId ? updated : p)));
-        setEditingId(null);
       } else {
         const created = await createPost(payload);
         setPosts((prev) => [created, ...prev]);
       }
-      setForm(emptyPost);
-      setOwnedImageIds([]);
-      toast.success(editingId ? "Post updated." : "Post created.");
+      toast.success(publishSuccessMessage(choice, resolved.publishedAt));
+      resetEditor();
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to save post";
       setError(msg);
       toast.error(msg);
     } finally {
-      setLoading(false);
+      setSaving(null);
     }
   };
 
@@ -164,15 +185,18 @@ export default function AdminPostsPage() {
     try {
       const fullPost = await apiFetch<Post>(`/posts/${post.id}`);
       setEditingId(fullPost.id);
+      const timing = inferPublishTiming(fullPost.status, fullPost.published_at);
       setForm({
         title: fullPost.title,
         slug: fullPost.slug,
         summary: fullPost.summary || "",
         markdown: fullPost.markdown,
-        status: fullPost.status,
-        published_at: toDateTimeLocal(fullPost.published_at),
         metadata: fullPost.metadata || {}
       });
+      setPublishTiming(timing);
+      setScheduledLocal(timing === "future" ? toDateTimeLocal(fullPost.published_at) : "");
+      setExistingStatus(fullPost.status);
+      setExistingPublishedAt(fullPost.published_at || null);
       setOwnedImageIds(fullPost.inline_image_ids || []);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to load post";
@@ -201,15 +225,6 @@ export default function AdminPostsPage() {
       },
       cancel: { label: "Cancel", onClick: () => {} }
     });
-  };
-
-  const handleCancel = () => {
-    setEditingId(null);
-    setForm(emptyPost);
-    setOwnedImageIds([]);
-    setError("");
-    setNewMetaKey("");
-    setNewMetaValue("");
   };
 
   const addMetadata = () => {
@@ -554,33 +569,6 @@ export default function AdminPostsPage() {
           Images can be full width or resized. Choose Inline with text to place a smaller image beside the previous paragraph. Click an image in the preview to change its size or replace the file. Sized images are stored as markdown like <code>![alt](url =400)</code>.
         </p>
 
-        <div className="grid gap-4 md:grid-cols-2 mt-2">
-          <div>
-            <label className={labelClass}>Status</label>
-            <select
-              className={inputClass}
-              value={form.status}
-              onChange={(e) => setForm({ ...form, status: e.target.value })}
-            >
-              <option value="draft">Draft</option>
-              <option value="published">Published</option>
-              <option value="archived">Archived</option>
-            </select>
-          </div>
-          <div>
-            <label className={labelClass}>Publish Date (Local Time)</label>
-            <input
-              type="datetime-local"
-              className={inputClass}
-              value={form.published_at}
-              onChange={(e) => setForm({ ...form, published_at: e.target.value })}
-            />
-            <p className="mt-1 text-xs text-olive dark:text-dark-muted">
-              Set a future date with &apos;Published&apos; status to schedule.
-            </p>
-          </div>
-        </div>
-
         <div className="mt-4 border-t border-desert-tan-dark pt-4 dark:border-dark-muted">
           <h3 className="text-sm font-semibold text-chestnut-dark dark:text-dark-text mb-3">Custom Fields (Metadata)</h3>
           <div className="flex flex-col gap-2">
@@ -627,24 +615,25 @@ export default function AdminPostsPage() {
           </div>
         </div>
 
-        {error && <p className="text-copper text-sm dark:text-copper-light">{error}</p>}
-        <div className="flex flex-wrap gap-3 mt-4">
-          <button
-            className="rounded-lg bg-chestnut px-4 py-2.5 text-desert-tan transition hover:bg-chestnut-dark disabled:opacity-60 dark:text-dark-text"
-            disabled={loading}
-            onClick={handleSubmit}
-          >
-            {loading ? "Saving..." : editingId ? "Update Post" : "Create Post"}
-          </button>
-          {editingId && (
-            <button
-              className="rounded-lg border border-chestnut bg-transparent px-4 py-2.5 text-chestnut transition hover:bg-chestnut/5 dark:border-dark-text dark:text-dark-text dark:hover:bg-dark-bg"
-              onClick={handleCancel}
-            >
-              Cancel
-            </button>
-          )}
-        </div>
+        <PostPublishActions
+          timing={publishTiming}
+          scheduledLocal={scheduledLocal}
+          saving={saving}
+          error={error}
+          isEditing={editingId !== null}
+          isLive={isLivePost(existingStatus || "", existingPublishedAt)}
+          existingStatus={existingStatus}
+          onTimingChange={(timing) => {
+            setPublishTiming(timing);
+            setError("");
+          }}
+          onScheduledLocalChange={(value) => {
+            setScheduledLocal(value);
+            setError("");
+          }}
+          onSave={savePost}
+          onCancel={resetEditor}
+        />
       </section>
 
       <AdminPostsList
