@@ -94,13 +94,13 @@ describe("unused image cleanup", () => {
     expect(s3.deleteObjects).not.toHaveBeenCalled();
   });
 
-  it("stops before S3 when a relationship table is missing", async () => {
-    const dbPath = temporaryPath();
+  it.each(["album_images", "settings"])("stops before S3 when %s is missing", async (table) => {
+    const dbPath = database();
     const db = new Database(dbPath);
-    db.exec("CREATE TABLE images (id INTEGER PRIMARY KEY, s3_key TEXT, created_at TEXT)");
+    db.exec(`DROP TABLE ${table}`);
     db.close();
     const s3 = storage();
-    await expect(cleanupUnusedImages(options(dbPath), s3)).rejects.toThrow("missing");
+    await expect(cleanupUnusedImages(options(dbPath), s3)).rejects.toThrow(`missing ${table}`);
     expect(s3.deleteObjects).not.toHaveBeenCalled();
   });
 
@@ -177,7 +177,65 @@ describe("unused image cleanup", () => {
     check.close();
   });
 
-  it("stops after an object deletion failure with the image row already removed", async () => {
+  it("rechecks current keys, settings and age for each deletion after the scan", async () => {
+    const dbPath = database();
+    insertImage(dbPath, { id: 1, key: "uploads/first/large.jpg" });
+    insertImage(dbPath, { id: 2, key: "uploads/second/large.jpg" });
+    insertImage(dbPath, { id: 3, key: "uploads/third/large.jpg" });
+    const s3 = storage();
+    await cleanupUnusedImages(options(dbPath), s3, vi.fn(), {
+      afterScan: () => {
+        const db = new Database(dbPath);
+        db.exec(`
+          UPDATE images SET s3_key_thumb = '/uploads/new/thumb.jpg' WHERE id = 1;
+          INSERT INTO settings (key, value) VALUES ('custom', 'see uploads/new/thumb.jpg');
+        `);
+        db.prepare("UPDATE images SET created_at = ? WHERE id = 2").run(hoursAgo(1));
+        db.close();
+      }
+    });
+
+    expect(s3.deleteObjects).toHaveBeenCalledExactlyOnceWith(["uploads/third/large.jpg"]);
+    const check = new Database(dbPath, { readonly: true });
+    expect(check.prepare("SELECT id FROM images ORDER BY id").all()).toEqual([{ id: 1 }, { id: 2 }]);
+    check.close();
+  });
+
+  it("scans candidates and batches links only once, then selects each deletion target by ID", async () => {
+    const dbPath = database();
+    insertImage(dbPath, { id: 1, key: "uploads/first/large.jpg" });
+    insertImage(dbPath, { id: 2, key: "uploads/second/large.jpg" });
+    const s3 = storage();
+    const prepare = vi.spyOn(Database.prototype, "prepare");
+    try {
+      await cleanupUnusedImages(options(dbPath), s3, vi.fn());
+
+      const queries = prepare.mock.calls.map(([sql]) => sql);
+      expect(queries.filter((sql) => /SELECT .+ FROM images ORDER BY id/i.test(sql))).toHaveLength(1);
+      expect(queries.filter((sql) => /SELECT image_id FROM album_images/i.test(sql))).toHaveLength(1);
+      expect(queries.filter((sql) => /SELECT .+ FROM images WHERE id = \?/i.test(sql))).toHaveLength(2);
+      expect(s3.deleteObjects).toHaveBeenCalledTimes(2);
+    } finally {
+      prepare.mockRestore();
+    }
+  });
+
+  it("retains the delete safeguard for legacy relationship rows without an image ID", async () => {
+    const dbPath = database();
+    insertImage(dbPath, { id: 1, key: "uploads/first/large.jpg" });
+    const db = new Database(dbPath);
+    db.exec("INSERT INTO album_images (album_id, image_id) VALUES (1, NULL)");
+    db.close();
+
+    const s3 = storage();
+    await cleanupUnusedImages(options(dbPath), s3, vi.fn());
+    expect(s3.deleteObjects).not.toHaveBeenCalled();
+    const check = new Database(dbPath, { readonly: true });
+    expect(check.prepare("SELECT id FROM images").all()).toEqual([{ id: 1 }]);
+    check.close();
+  });
+
+  it("stops after a storage failure and retries only rows that still exist", async () => {
     const dbPath = database();
     insertImage(dbPath, { id: 1, key: "uploads/first/large.jpg" });
     insertImage(dbPath, { id: 2, key: "uploads/second/large.jpg" });
@@ -188,6 +246,10 @@ describe("unused image cleanup", () => {
     const check = new Database(dbPath, { readonly: true });
     expect(check.prepare("SELECT id FROM images ORDER BY id").all()).toEqual([{ id: 2 }]);
     check.close();
+
+    s3.deleteObjects.mockClear();
+    await cleanupUnusedImages(options(dbPath), s3, vi.fn());
+    expect(s3.deleteObjects).toHaveBeenCalledExactlyOnceWith(["uploads/second/large.jpg"]);
   });
 
   it("reports an empty library without deleting", async () => {
