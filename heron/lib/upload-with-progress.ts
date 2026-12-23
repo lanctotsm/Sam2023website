@@ -5,6 +5,20 @@ export type PostFormDataOptions = {
   createXhr?: () => XMLHttpRequest;
 };
 
+export function batchUploadPercent(
+  completedCount: number,
+  currentFilePercent: number,
+  totalCount: number
+): number {
+  if (totalCount <= 0) {
+    return 0;
+  }
+
+  const completed = Math.min(Math.max(completedCount, 0), totalCount);
+  const current = Math.min(Math.max(currentFilePercent, 0), 100);
+  return Math.min(100, Math.round(((completed + current / 100) / totalCount) * 100));
+}
+
 export function postFormDataWithProgress<T>(options: PostFormDataOptions): Promise<T> {
   const { url, formData, onProgress, createXhr = () => new XMLHttpRequest() } = options;
 

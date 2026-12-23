@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { postFormDataWithProgress } from "./upload-with-progress";
+import { batchUploadPercent, postFormDataWithProgress } from "./upload-with-progress";
 
 function createMockXhr(overrides?: {
   status?: number;
@@ -99,5 +99,25 @@ describe("postFormDataWithProgress", () => {
         createXhr: () => xhr
       })
     ).rejects.toThrow("Invalid response");
+  });
+});
+
+describe("batchUploadPercent", () => {
+  it("returns 0 when there are no files", () => {
+    expect(batchUploadPercent(0, 50, 0)).toBe(0);
+  });
+
+  it("tracks overall progress across a sequential batch", () => {
+    expect(batchUploadPercent(0, 0, 4)).toBe(0);
+    expect(batchUploadPercent(0, 50, 4)).toBe(13);
+    expect(batchUploadPercent(1, 0, 4)).toBe(25);
+    expect(batchUploadPercent(1, 100, 4)).toBe(50);
+    expect(batchUploadPercent(3, 100, 4)).toBe(100);
+    expect(batchUploadPercent(4, 0, 4)).toBe(100);
+  });
+
+  it("clamps completed counts and file percents", () => {
+    expect(batchUploadPercent(-1, -10, 2)).toBe(0);
+    expect(batchUploadPercent(5, 150, 2)).toBe(100);
   });
 });

@@ -2,13 +2,11 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { useParams } from "next/navigation";
 import { toast } from "sonner";
 import { useDialog } from "@/components/ui/DialogProvider";
 import type { Album, Image as ImageMeta } from "@/lib/api";
 import type { SortableImage } from "@/components/SortableImageGrid";
-import SortableImageGrid from "@/components/SortableImageGrid";
 import ImageEditModal, { type ImageEditMetadata } from "@/components/ImageEditModal";
 import { apiFetch, getImages, linkAlbumImage } from "@/lib/api";
 import { formatViews } from "@/lib/content-metrics";
@@ -21,16 +19,36 @@ import {
 } from "@/lib/upload-utils";
 import { parseId } from "@/lib/parse-id";
 import { MAX_UPLOAD_FILES } from "@/lib/upload-limits";
-import {
-  adminCardClass as cardClass,
-  adminInputClass as inputClass,
-  adminLabelClass as labelClass
-} from "@/lib/admin-ui";
+import { adminCardClass as cardClass } from "@/lib/admin-ui";
+import AlbumAddPhotosSection from "./AlbumAddPhotosSection";
+import AlbumDetailsSection from "./AlbumDetailsSection";
+import AlbumGallerySection from "./AlbumGallerySection";
+import AlbumLinkExistingSection from "./AlbumLinkExistingSection";
+import type { BatchUpload, PendingFile, UploadingFile } from "./album-upload-types";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "/api";
 
-type PendingFile = { id: string; file: File; preview: string };
-type UploadingFile = { id: string; file: File; progress: number };
+function AlbumEditorNotice({
+  message,
+  tone,
+  linkLabel
+}: {
+  message: string;
+  tone: "error" | "muted";
+  linkLabel?: string;
+}) {
+  const messageClass = tone === "error" ? "text-copper" : "text-olive dark:text-dark-muted";
+  return (
+    <article className={cardClass}>
+      <p className={messageClass}>{message}</p>
+      {linkLabel && (
+        <Link href="/admin/albums" className="mt-4 inline-flex items-center rounded-lg border border-chestnut bg-transparent px-4 py-2.5 font-semibold text-chestnut transition hover:bg-chestnut/5 dark:border-dark-text dark:text-dark-text dark:hover:bg-dark-bg">
+          {linkLabel}
+        </Link>
+      )}
+    </article>
+  );
+}
 
 export default function AdminAlbumEditorPage() {
   const { confirm } = useDialog();
@@ -45,6 +63,7 @@ export default function AdminAlbumEditorPage() {
   const [error, setError] = useState("");
   const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
   const [uploadingFiles, setUploadingFiles] = useState<UploadingFile[]>([]);
+  const [batchUpload, setBatchUpload] = useState<BatchUpload | null>(null);
   const [extracting, setExtracting] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [addPhotosOpen, setAddPhotosOpen] = useState(false);
@@ -304,34 +323,56 @@ export default function AdminAlbumEditorPage() {
     setUploadError("");
     const toUpload = [...pendingFiles];
     setPendingFiles([]);
-    for (const { id: pendingId, file } of toUpload) {
-      const uploadingId = `${pendingId}-uploading`;
-      setUploadingFiles((prev) => [...prev, { id: uploadingId, file, progress: 0 }]);
-      try {
-        const formData = new FormData();
-        formData.append("album_id", String(id));
-        formData.append("files", file);
-        const result = await postFormDataWithProgress<{ images: ImageMeta[] }>({
-          url: `${API_BASE}/images/upload`,
-          formData,
-          onProgress: (pct) => {
-            setUploadingFiles((prev) =>
-              prev.map((u) => (u.id === uploadingId ? { ...u, progress: pct } : u))
-            );
+    setBatchUpload({ completed: 0, total: toUpload.length, currentPercent: 0 });
+    setUploadingFiles(
+      toUpload.map(({ id: pendingId, file }) => ({
+        id: `${pendingId}-uploading`,
+        file,
+        progress: 0
+      }))
+    );
+    try {
+      for (let index = 0; index < toUpload.length; index++) {
+        const { id: pendingId, file } = toUpload[index];
+        const uploadingId = `${pendingId}-uploading`;
+        try {
+          const formData = new FormData();
+          formData.append("album_id", String(id));
+          formData.append("files", file);
+          const result = await postFormDataWithProgress<{ images: ImageMeta[] }>({
+            url: `${API_BASE}/images/upload`,
+            formData,
+            onProgress: (pct) => {
+              setUploadingFiles((prev) =>
+                prev.map((u) => (u.id === uploadingId ? { ...u, progress: pct } : u))
+              );
+              setBatchUpload({
+                completed: index,
+                total: toUpload.length,
+                currentPercent: pct
+              });
+            }
+          });
+          setUploadingFiles((prev) => prev.filter((u) => u.id !== uploadingId));
+          URL.revokeObjectURL(toUpload.find((x) => x.id === pendingId)?.preview ?? "");
+          await fetchData();
+          if (result.images?.length) {
+            toast.success(`Uploaded ${result.images.length} photo(s)`);
           }
-        });
-        setUploadingFiles((prev) => prev.filter((u) => u.id !== uploadingId));
-        URL.revokeObjectURL(toUpload.find((x) => x.id === pendingId)?.preview ?? "");
-        await fetchData();
-        if (result.images?.length) {
-          toast.success(`Uploaded ${result.images.length} photo(s)`);
+        } catch (err) {
+          setUploadingFiles((prev) => prev.filter((u) => u.id !== uploadingId));
+          const msg = err instanceof Error ? err.message : "Upload failed";
+          setUploadError(msg);
+          toast.error(msg);
         }
-      } catch (err) {
-        setUploadingFiles((prev) => prev.filter((u) => u.id !== uploadingId));
-        const msg = err instanceof Error ? err.message : "Upload failed";
-        setUploadError(msg);
-        toast.error(msg);
+        setBatchUpload({
+          completed: index + 1,
+          total: toUpload.length,
+          currentPercent: 0
+        });
       }
+    } finally {
+      setBatchUpload(null);
     }
   };
 
@@ -379,33 +420,15 @@ export default function AdminAlbumEditorPage() {
   };
 
   if (!id) {
-    return (
-      <article className={cardClass}>
-        <p className="text-copper">Invalid album id.</p>
-        <Link href="/admin/albums" className="mt-4 inline-flex items-center rounded-lg border border-chestnut bg-transparent px-4 py-2.5 font-semibold text-chestnut transition hover:bg-chestnut/5 dark:border-dark-text dark:text-dark-text dark:hover:bg-dark-bg">
-          Back to Albums
-        </Link>
-      </article>
-    );
+    return <AlbumEditorNotice message="Invalid album id." tone="error" linkLabel="Back to Albums" />;
   }
 
   if (initialLoading) {
-    return (
-      <article className={cardClass}>
-        <p className="text-olive dark:text-dark-muted">Loading...</p>
-      </article>
-    );
+    return <AlbumEditorNotice message="Loading..." tone="muted" />;
   }
 
   if (!album) {
-    return (
-      <article className={cardClass}>
-        <p className="text-copper">Album not found.</p>
-        <Link href="/admin/albums" className="mt-4 inline-flex items-center rounded-lg border border-chestnut bg-transparent px-4 py-2.5 font-semibold text-chestnut transition hover:bg-chestnut/5 dark:border-dark-text dark:text-dark-text dark:hover:bg-dark-bg">
-          Back to albums
-        </Link>
-      </article>
-    );
+    return <AlbumEditorNotice message="Album not found." tone="error" linkLabel="Back to albums" />;
   }
 
   return (
@@ -425,290 +448,57 @@ export default function AdminAlbumEditorPage() {
         </Link>
       </header>
 
-      <section className={`${cardClass} flex flex-col gap-6`}>
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="m-0 border-none text-chestnut dark:text-dark-text">Album Details</h2>
-          <button
-            type="button"
-            className="rounded-lg bg-chestnut px-4 py-2.5 font-semibold text-desert-tan transition hover:bg-chestnut-dark disabled:opacity-60 dark:text-dark-text"
-            disabled={saving}
-            onClick={handleSaveMetadata}
-          >
-            {saving ? "Saving..." : "Save details"}
-          </button>
-        </header>
+      <AlbumDetailsSection
+        form={form}
+        saving={saving}
+        error={error}
+        onFormChange={setForm}
+        onSave={handleSaveMetadata}
+      />
 
-        <form className="flex flex-col gap-4" onSubmit={(e) => e.preventDefault()}>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className={labelClass}>Title</label>
-              <input
-                className={inputClass}
-                value={form.title}
-                onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
-                placeholder="Album title"
-              />
-            </div>
-            <div>
-              <label className={labelClass}>Slug</label>
-              <input
-                className={inputClass}
-                value={form.slug}
-                onChange={(e) => setForm((f) => ({ ...f, slug: e.target.value }))}
-                placeholder="album-url-slug"
-              />
-            </div>
-          </div>
-          <div>
-            <label className={labelClass}>Description</label>
-            <textarea
-              className={inputClass}
-              value={form.description}
-              onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-              placeholder="Brief description"
-              rows={2}
-            />
-          </div>
-          {error && <p className="text-copper text-sm">{error}</p>}
-        </form>
-      </section>
+      <AlbumAddPhotosSection
+        open={addPhotosOpen}
+        onToggle={() => setAddPhotosOpen((open) => !open)}
+        extracting={extracting}
+        pendingFiles={pendingFiles}
+        uploadingFiles={uploadingFiles}
+        batchUpload={batchUpload}
+        uploadError={uploadError}
+        onDrop={handleDrop}
+        onDragOver={handleDragOver}
+        onFileChange={handleFileChange}
+        onRemovePending={removePending}
+        onUpload={uploadAll}
+      />
 
-      <section className={`${cardClass} flex flex-col gap-4`}>
-        <button
-          type="button"
-          onClick={() => setAddPhotosOpen((o) => !o)}
-          className="flex w-full items-center justify-between text-left"
-        >
-          <h2 className="m-0 text-chestnut dark:text-dark-text">Add Photos</h2>
-          <span
-            className="text-sm font-semibold text-copper h-8 w-8 flex items-center justify-center rounded-full transition-colors hover:bg-copper/5"
-            aria-label={addPhotosOpen ? "Hide" : "Show Upload Options"}
-            title={addPhotosOpen ? "Hide" : "Show Upload Options"}
-          >
-            {addPhotosOpen ? "▲" : "▼"}
-          </span>
-        </button>
-        {addPhotosOpen && (
-          <div className="flex flex-col gap-4">
-            <div
-              role="button"
-              tabIndex={0}
-              onDragOver={handleDragOver}
-              onDragLeave={handleDragOver}
-              onDrop={handleDrop}
-              className={`relative rounded-xl border-2 border-dashed p-4 text-center transition-colors ${extracting ? "border-chestnut bg-chestnut/10" : "border-desert-tan-dark hover:border-chestnut/50 dark:border-dark-muted dark:hover:border-chestnut/50"
-                }`}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  e.currentTarget.querySelector<HTMLInputElement>("input[type=file]")?.click();
-                }
-              }}
-            >
-              <input
-                className="absolute inset-0 w-full cursor-pointer opacity-0"
-                type="file"
-                multiple
-                accept="image/*,.zip"
-                onChange={handleFileChange}
-                aria-label="Select photos or zip file"
-              />
-              <p className="pointer-events-none m-0 text-sm text-chestnut-dark dark:text-dark-text">
-                {extracting ? "Extracting images from zip..." : "Drag and drop images or zip here, or click to browse"}
-              </p>
-            </div>
+      <AlbumLinkExistingSection
+        open={linkSectionOpen}
+        onToggle={() => setLinkSectionOpen((open) => !open)}
+        allImages={allImages}
+        selectedImage={selectedImage}
+        sortOrder={sortOrder}
+        linking={linking}
+        onSelectImage={setSelectedImage}
+        onSortOrderChange={setSortOrder}
+        onLink={linkImage}
+      />
 
-            {(pendingFiles.length > 0 || uploadingFiles.length > 0) && (
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-3">
-                {pendingFiles.map(({ id: pid, preview }) => (
-                  <div key={pid} className="group relative overflow-hidden rounded-lg border border-desert-tan-dark dark:border-dark-muted">
-                    <Image
-                      src={preview}
-                      alt="Preview"
-                      width={120}
-                      height={90}
-                      className="block h-[90px] w-full object-cover"
-                      unoptimized
-                    />
-                    <button
-                      type="button"
-                      onClick={() => removePending(pid)}
-                      className="absolute right-1 top-1 rounded bg-chestnut/90 px-2 py-1 text-xs font-medium text-desert-tan transition hover:bg-chestnut dark:bg-dark-surface dark:text-dark-text"
-                      aria-label="Remove"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                ))}
-                {uploadingFiles.map(({ id: uid, progress }) => (
-                  <div key={uid} className="overflow-hidden rounded-lg border border-desert-tan-dark dark:border-dark-muted">
-                    <div className="flex h-[90px] w-full items-center justify-center bg-desert-tan-dark/20 dark:bg-dark-muted/20">
-                      <span className="text-sm font-bold text-chestnut-dark dark:text-dark-text">{progress}%</span>
-                    </div>
-                    <div className="h-1.5 w-full overflow-hidden rounded-b bg-desert-tan-dark/30 dark:bg-dark-muted/30">
-                      <div
-                        className="h-full bg-chestnut dark:bg-caramel"
-                        style={{ width: `${progress}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <div className="flex items-center justify-between">
-              {pendingFiles.length > 0 && (
-                <button
-                  type="button"
-                  className="rounded-lg bg-chestnut px-4 py-2.5 font-semibold text-desert-tan transition hover:bg-chestnut-dark disabled:opacity-60 dark:text-dark-text"
-                  onClick={uploadAll}
-                >
-                  Upload {pendingFiles.length} photo(s)
-                </button>
-              )}
-              {uploadError && <p className="m-0 text-sm text-copper">{uploadError}</p>}
-            </div>
-          </div>
-        )}
-      </section>
-
-      <section className={cardClass}>
-        <button
-          type="button"
-          onClick={() => setLinkSectionOpen((o) => !o)}
-          className="flex w-full items-center justify-between text-left"
-        >
-          <h2 className="m-0 text-chestnut dark:text-dark-text">Link Existing Assets</h2>
-          <span
-            className="text-sm text-olive dark:text-dark-text h-8 w-8 flex items-center justify-center rounded-full transition-colors hover:bg-olive/5 dark:hover:bg-dark-bg"
-            aria-label={linkSectionOpen ? "Hide" : "Show Gallery Picker"}
-            title={linkSectionOpen ? "Hide" : "Show Gallery Picker"}
-          >
-            {linkSectionOpen ? "▲" : "▼"}
-          </span>
-        </button>
-        {linkSectionOpen && (
-          <div className="mt-4 flex flex-col gap-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label className={labelClass}>Select Image</label>
-                <select
-                  className={inputClass}
-                  onChange={(e) => setSelectedImage(Number(e.target.value))}
-                  value={selectedImage ?? ""}
-                >
-                  <option value="">Choose an image from vault...</option>
-                  {allImages.map((image) => (
-                    <option key={image.id} value={image.id}>
-                      {image.name || image.caption || image.s3_key}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className={labelClass}>Sort Priority</label>
-                <input
-                  className={inputClass}
-                  type="number"
-                  value={sortOrder}
-                  onChange={(e) => setSortOrder(Number(e.target.value))}
-                  placeholder="0"
-                />
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-3">
-              <button
-                type="button"
-                className="rounded-lg bg-chestnut px-4 py-2.5 font-semibold text-desert-tan transition hover:bg-chestnut-dark disabled:opacity-60 dark:text-dark-text"
-                onClick={linkImage}
-                disabled={!selectedImage || linking}
-              >
-                {linking ? "Linking..." : "Link Image to Album"}
-              </button>
-            </div>
-          </div>
-        )}
-      </section>
-
-      <section className="flex flex-col gap-4">
-        <header className="mb-0 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="text-chestnut dark:text-dark-text">Gallery Arrangement ({images.length})</h2>
-            <p className="text-chestnut-dark dark:text-dark-muted">
-              Click a photo to edit. Shift+click once to start a range, again to end it (Start/End badges).
-              Ctrl/Cmd+click adds or removes. Use Clear to drop the selection. Drag to reorder.
-            </p>
-          </div>
-          {images.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={selectAllImages}
-                className="rounded-lg border border-desert-tan-dark px-3 py-1.5 text-sm text-chestnut transition hover:bg-surface-hover dark:border-dark-muted dark:text-dark-text dark:hover:bg-dark-bg"
-              >
-                Select all
-              </button>
-              {selectedIds.size > 0 && (
-                <button
-                  type="button"
-                  onClick={clearSelection}
-                  className="rounded-lg border border-desert-tan-dark px-3 py-1.5 text-sm text-chestnut transition hover:bg-surface-hover dark:border-dark-muted dark:text-dark-text dark:hover:bg-dark-bg"
-                >
-                  Clear
-                </button>
-              )}
-            </div>
-          )}
-        </header>
-
-        {selectedIds.size > 0 && (
-          <div className="sticky top-2 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-chestnut/30 bg-surface/95 px-4 py-3 shadow-md backdrop-blur dark:border-caramel/30 dark:bg-dark-surface/95">
-            <p className="m-0 text-sm font-medium text-chestnut dark:text-dark-text">
-              {selectedIds.size} selected
-            </p>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={clearSelection}
-                className="rounded-lg border border-desert-tan-dark px-4 py-2 text-sm font-semibold text-chestnut transition hover:bg-surface-hover dark:border-dark-muted dark:text-dark-text dark:hover:bg-dark-bg"
-              >
-                Clear selection
-              </button>
-              <button
-                type="button"
-                disabled={bulkDeleting}
-                onClick={handleBulkDelete}
-                className="rounded-lg border border-copper bg-copper/10 px-4 py-2 text-sm font-semibold text-copper transition hover:bg-copper/20 disabled:opacity-60 dark:border-copper dark:text-copper-light"
-              >
-                {bulkDeleting ? "Deleting…" : `Delete ${selectedIds.size}`}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {images.length === 0 && pendingFiles.length === 0 && uploadingFiles.length === 0 ? (
-          <div className={`${cardClass} py-12 text-center`}>
-            <p className="mb-4 text-olive dark:text-dark-muted">No images in this album yet.</p>
-            <button
-              type="button"
-              onClick={() => setAddPhotosOpen(true)}
-              className="rounded-lg border border-chestnut bg-transparent px-4 py-2.5 font-semibold text-chestnut transition hover:bg-chestnut/5 dark:border-dark-text dark:text-dark-text dark:hover:bg-dark-bg"
-            >
-              Upload your first photo
-            </button>
-          </div>
-        ) : (
-          <SortableImageGrid
-            images={images}
-            metrics={metrics?.images ?? null}
-            onReorder={handleReorder}
-            onEdit={setEditingImage}
-            selectedIds={selectedIds}
-            onSelectionChange={setSelectedIds}
-            selectionEpoch={selectionEpoch}
-          />
-        )}
-      </section>
+      <AlbumGallerySection
+        images={images}
+        metrics={metrics?.images ?? null}
+        pendingCount={pendingFiles.length}
+        uploadingCount={uploadingFiles.length}
+        selectedIds={selectedIds}
+        selectionEpoch={selectionEpoch}
+        bulkDeleting={bulkDeleting}
+        onSelectAll={selectAllImages}
+        onClearSelection={clearSelection}
+        onBulkDelete={handleBulkDelete}
+        onReorder={handleReorder}
+        onEdit={setEditingImage}
+        onSelectionChange={setSelectedIds}
+        onOpenUpload={() => setAddPhotosOpen(true)}
+      />
 
       {editingImage && (
         <ImageEditModal
