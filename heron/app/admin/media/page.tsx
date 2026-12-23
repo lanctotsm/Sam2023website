@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { toast } from "sonner";
+import { useDialog } from "@/components/ui/DialogProvider";
 import type { Image as ImageMeta } from "@/lib/api";
 import { apiFetch } from "@/lib/api";
 import { buildThumbUrl } from "@/lib/images";
@@ -38,7 +39,12 @@ function formatImageMeta(image: ImageMeta): string {
 }
 
 export default function AdminMediaPage() {
+  const { confirm } = useDialog();
   const [images, setImages] = useState<ImageMeta[]>([]);
+  const [unlinkedImages, setUnlinkedImages] = useState<ImageMeta[]>([]);
+  const [showUnlinked, setShowUnlinked] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [deletingSelection, setDeletingSelection] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [caption, setCaption] = useState("");
   const [altText, setAltText] = useState("");
@@ -50,21 +56,41 @@ export default function AdminMediaPage() {
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const fetchImages = async () => {
-    setLoadingImages(true);
+  const fetchImages = async (quiet = false) => {
+    if (!quiet) setLoadingImages(true);
     try {
-      const data = await apiFetch<ImageMeta[]>("/images");
-      setImages(data || []);
+      const [all, unlinked] = await Promise.all([
+        apiFetch<ImageMeta[]>("/images"),
+        apiFetch<ImageMeta[]>("/images/unlinked")
+      ]);
+      setImages(all || []);
+      setUnlinkedImages(unlinked || []);
     } catch {
       setImages([]);
+      setUnlinkedImages([]);
     } finally {
-      setLoadingImages(false);
+      if (!quiet) setLoadingImages(false);
     }
   };
 
   useEffect(() => {
     fetchImages();
   }, []);
+
+  const visibleImages = showUnlinked ? unlinkedImages : images;
+
+  const toggleSelected = (imageId: number) => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (next.has(imageId)) next.delete(imageId);
+      else next.add(imageId);
+      return next;
+    });
+  };
+
+  const selectAllVisible = () => {
+    setSelectedIds(new Set(visibleImages.map((image) => image.id)));
+  };
 
   const processSelectedFiles = async (selectedFiles: File[]) => {
     if (selectedFiles.length === 0) return;
@@ -166,6 +192,7 @@ export default function AdminMediaPage() {
         uploaded.push(...data.images);
       }
       setImages((prev) => [...uploaded, ...prev]);
+      setUnlinkedImages((prev) => [...uploaded, ...prev]);
       setFiles([]);
       setCaption("");
       setAltText("");
@@ -189,6 +216,12 @@ export default function AdminMediaPage() {
           try {
             await apiFetch(`/images/${imageId}`, { method: "DELETE" });
             setImages((prev) => prev.filter((img) => img.id !== imageId));
+            setUnlinkedImages((prev) => prev.filter((img) => img.id !== imageId));
+            setSelectedIds((current) => {
+              const next = new Set(current);
+              next.delete(imageId);
+              return next;
+            });
             toast.success("Image deleted.");
           } catch (err) {
             const msg = err instanceof Error ? err.message : "Failed to delete image";
@@ -199,6 +232,54 @@ export default function AdminMediaPage() {
       },
       cancel: { label: "Cancel", onClick: () => {} }
     });
+  };
+
+  const handleDeleteSelected = async () => {
+    const ids = visibleImages.filter((image) => selectedIds.has(image.id)).map((image) => image.id);
+    if (ids.length === 0 || deletingSelection) return;
+    const confirmed = await confirm({
+      title: "Delete unlinked images",
+      message: `Delete ${ids.length} image${ids.length === 1 ? "" : "s"} that ${ids.length === 1 ? "is" : "are"} not on an album or a post? This removes the files from storage.`,
+      confirmLabel: "Delete",
+      cancelLabel: "Cancel",
+      variant: "danger"
+    });
+    if (!confirmed) return;
+
+    setDeletingSelection(true);
+    try {
+      const deletedIds: number[] = [];
+      const skippedIds: number[] = [];
+      const failedIds: number[] = [];
+      for (let index = 0; index < ids.length; index += 200) {
+        const result = await apiFetch<{ deleted: number[]; skipped: number[]; storage_failed: number[] }>(
+          "/images/unlinked",
+          { method: "POST", body: JSON.stringify({ ids: ids.slice(index, index + 200) }) }
+        );
+        deletedIds.push(...result.deleted);
+        skippedIds.push(...result.skipped);
+        failedIds.push(...result.storage_failed);
+      }
+      setSelectedIds(new Set());
+      await fetchImages(true);
+      const deleted = deletedIds.length;
+      const skipped = skippedIds.length;
+      const failed = failedIds.length;
+      if (failed > 0) {
+        toast.error(`Removed ${deleted + failed} image record${deleted + failed === 1 ? "" : "s"}, but ${failed} file delete${failed === 1 ? "" : "s"} failed.`);
+      } else if (skipped > 0) {
+        toast.success(`Deleted ${deleted}. Kept ${skipped} that are now in use.`);
+      } else {
+        toast.success(`Deleted ${deleted} image${deleted === 1 ? "" : "s"}.`);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to delete images";
+      setError(msg);
+      toast.error(msg);
+      await fetchImages(true);
+    } finally {
+      setDeletingSelection(false);
+    }
   };
 
   return (
@@ -281,24 +362,96 @@ export default function AdminMediaPage() {
 
       <section className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="m-0 text-chestnut dark:text-dark-text">Media Library ({images.length} images)</h2>
-          <p className="m-0 text-sm text-olive dark:text-dark-muted">
-            Edit tags, alt text, and descriptions from the album editor.
-          </p>
+          <div>
+            <h2 className="m-0 text-chestnut dark:text-dark-text">
+              {showUnlinked ? `Unlinked (${visibleImages.length})` : `Media Library (${images.length} images)`}
+            </h2>
+            <p className="m-0 mt-1 text-sm text-olive dark:text-dark-muted">
+              {showUnlinked
+                ? "These photos are not on an album or a post, and their files are not used in page text."
+                : "Edit tags, alt text, and descriptions from the album editor."}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              aria-pressed={showUnlinked}
+              onClick={() => {
+                setShowUnlinked((current) => !current);
+                setSelectedIds(new Set());
+              }}
+              className={`rounded-lg border px-3 py-1.5 text-sm transition ${
+                showUnlinked
+                  ? "border-chestnut bg-chestnut text-desert-tan dark:border-dark-text dark:text-dark-text"
+                  : "border-desert-tan-dark text-chestnut hover:bg-surface-hover dark:border-dark-muted dark:text-dark-text dark:hover:bg-dark-bg"
+              }`}
+            >
+              {showUnlinked ? "Show all" : `Unlinked (${unlinkedImages.length})`}
+            </button>
+            {showUnlinked && visibleImages.length > 0 && (
+              <button
+                type="button"
+                onClick={selectAllVisible}
+                className="rounded-lg border border-desert-tan-dark px-3 py-1.5 text-sm text-chestnut transition hover:bg-surface-hover dark:border-dark-muted dark:text-dark-text dark:hover:bg-dark-bg"
+              >
+                Select all
+              </button>
+            )}
+          </div>
         </div>
+        {showUnlinked && selectedIds.size > 0 && (
+          <div className="sticky top-2 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-chestnut/30 bg-surface/95 px-4 py-3 shadow-md backdrop-blur dark:border-caramel/30 dark:bg-dark-surface/95">
+            <p className="m-0 text-sm font-medium text-chestnut dark:text-dark-text">
+              {selectedIds.size} selected
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSelectedIds(new Set())}
+                className="rounded-lg border border-desert-tan-dark px-4 py-2 text-sm font-semibold text-chestnut transition hover:bg-surface-hover dark:border-dark-muted dark:text-dark-text dark:hover:bg-dark-bg"
+              >
+                Clear selection
+              </button>
+              <button
+                type="button"
+                disabled={deletingSelection}
+                onClick={handleDeleteSelected}
+                className="rounded-lg border border-copper bg-copper/10 px-4 py-2 text-sm font-semibold text-copper transition hover:bg-copper/20 disabled:opacity-60 dark:border-copper dark:text-copper-light"
+              >
+                {deletingSelection ? "Deleting…" : `Delete ${selectedIds.size}`}
+              </button>
+            </div>
+          </div>
+        )}
         {loadingImages ? (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4">
             {[1, 2, 3, 4, 5, 6].map((i) => (
               <MediaItemSkeleton key={i} />
             ))}
           </div>
-        ) : images.length === 0 ? (
-          <p className={`${cardClass} text-olive dark:text-dark-muted`}>No images uploaded yet.</p>
+        ) : visibleImages.length === 0 ? (
+          <p className={`${cardClass} text-olive dark:text-dark-muted`}>
+            {showUnlinked ? "No unlinked images." : "No images uploaded yet."}
+          </p>
         ) : (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4">
-            {images.map((image) => (
-              <div className={`${cardClass} flex flex-col gap-3`} key={image.id}>
-                <div className="overflow-hidden rounded-lg">
+            {visibleImages.map((image) => (
+              <div
+                className={`${cardClass} flex flex-col gap-3 ${selectedIds.has(image.id) ? "ring-2 ring-chestnut dark:ring-caramel" : ""}`}
+                key={image.id}
+              >
+                <div className="relative overflow-hidden rounded-lg">
+                  {showUnlinked && (
+                    <label className="absolute left-2 top-2 z-10 flex items-center gap-1 rounded bg-surface/90 px-1.5 py-1 text-xs text-chestnut dark:bg-dark-surface/90 dark:text-dark-text">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.has(image.id)}
+                        onChange={() => toggleSelected(image.id)}
+                        aria-label={`Select ${image.caption || image.name || "image"}`}
+                      />
+                      Select
+                    </label>
+                  )}
                   <Image
                     src={buildThumbUrl(image)}
                     alt={image.alt_text || image.caption || "Uploaded image"}

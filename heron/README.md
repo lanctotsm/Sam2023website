@@ -71,6 +71,32 @@ database update and an S3 deletion one atomic operation.
 instructions. An intentionally empty media library requires a separate, reviewed
 recovery procedure; this command will not clear a bucket based on an empty database.
 
+## Removing unused image records
+
+In the admin Media Library, use **Unlinked**. That list is photos that are not
+on an album or a post, and whose files are not used in page text. Select the
+ones to remove, or use **Select all**, then delete.
+
+`cleanup:orphan-s3` removes storage objects that have no image row. The command
+below does the same review from a shell, and it also skips images newer than
+24 hours:
+
+```bash
+# Preview image rows with no album or post attachment (the default).
+CMS_DB_PATH=/absolute/path/to/cms.db npm run cleanup:unused-images
+
+# After reviewing the printed ids:
+CMS_DB_PATH=/absolute/path/to/cms.db npm run cleanup:unused-images -- --apply
+```
+
+An image is kept when `album_images` or `post_inline_images` points at it, when
+one of its object keys appears in post text, album text, or settings, when it
+is newer than 24 hours, or when its timestamp cannot be read. `CLEANUP_UNUSED_STALE_HOURS`
+can raise that grace period. `--apply` deletes the database row first, then
+object keys that no remaining image still uses. `S3_BUCKET` is required only
+for `--apply`. The same dry-run conflict rules apply, using
+`CLEANUP_UNUSED_DRY_RUN`.
+
 ## Technology Stack
 
 - **Framework**: Next.js 16 (App Router)
