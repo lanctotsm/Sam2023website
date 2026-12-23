@@ -5,23 +5,29 @@ import { useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api";
 import {
     defaultFrontPage,
-    parseFrontPageConfig,
-    parsePageStyles,
     defaultPageStyles,
     type FrontPageSettings,
     type PageStyles,
     type PageStyleEntry,
     type NavStyleConfig,
-    parseNavStyles,
     defaultNavStyle,
 } from "@/lib/frontPageDefaults";
 import {
     defaultPostsPage,
-    parsePostsPageConfig,
     type PostsPageSettings,
 } from "@/lib/postsPage";
 import PageStyleEditor from "@/components/PageStyleEditor";
 import NavStyleEditor from "@/components/NavStyleEditor";
+import ColorSchemePicker from "@/components/ColorSchemePicker";
+import {
+    DEFAULT_COLOR_SCHEME_ID,
+    getBuiltinColorScheme,
+    listBuiltinColorSchemes,
+    type ColorScheme,
+    type ColorSchemeId,
+} from "@/lib/colorSchemes";
+import { applyColorSchemePreview } from "@/lib/colorSchemePreview";
+import { readAdminSettingsForm, saveAdminSettings } from "@/lib/adminSettingsForm";
 import HomePageSettingsTab from "@/components/admin/HomePageSettingsTab";
 import PostsPageSettingsTab from "@/components/admin/PostsPageSettingsTab";
 import {
@@ -36,6 +42,77 @@ type Toast = { message: string; type: "success" | "error" };
 type Tab = "general" | "homepage" | "postspage" | "styles";
 
 const textareaClass = `${inputClass} min-h-[80px] resize-y`;
+
+function saveButtonLabel(saving: boolean) {
+    return saving ? "Saving…" : "Save All";
+}
+
+function SettingsToast({ toast }: { toast: Toast | null }) {
+    if (!toast) return null;
+    const toneClass = toast.type === "success" ? "bg-green-600 text-white" : "bg-red-600 text-white";
+    return (
+        <div className={`fixed right-4 top-4 z-50 max-w-sm rounded-lg px-4 py-3 text-sm font-medium shadow-lg ${toneClass}`}>
+            {toast.message}
+        </div>
+    );
+}
+
+function SettingsSwitch({
+    id,
+    checked,
+    labelledBy,
+    describedBy,
+    onToggle,
+}: {
+    id: string;
+    checked: boolean;
+    labelledBy: string;
+    describedBy: string;
+    onToggle: () => void;
+}) {
+    const trackClass = checked ? "bg-chestnut dark:bg-caramel" : "bg-desert-tan-dark dark:bg-dark-muted";
+    const thumbClass = checked ? "translate-x-5" : "translate-x-0";
+    return (
+        <button
+            id={id}
+            type="button"
+            role="switch"
+            aria-checked={checked}
+            aria-labelledby={labelledBy}
+            aria-describedby={describedBy}
+            onClick={onToggle}
+            className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${trackClass}`}
+        >
+            <span className={`absolute top-0.5 left-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform ${thumbClass}`} />
+        </button>
+    );
+}
+
+function SettingsTabButton({
+    id,
+    label,
+    active,
+    onClick,
+}: {
+    id: Tab;
+    label: string;
+    active: boolean;
+    onClick: () => void;
+}) {
+    const activeClass = "bg-chestnut text-desert-tan shadow dark:bg-caramel dark:text-chestnut-dark";
+    const idleClass =
+        "border border-desert-tan-dark bg-white text-chestnut hover:bg-desert-tan dark:border-dark-muted dark:bg-dark-bg dark:text-dark-text dark:hover:bg-dark-surface";
+    return (
+        <button
+            id={`settings-tab-${id}`}
+            type="button"
+            onClick={onClick}
+            className={`rounded-lg px-4 py-2 text-sm font-semibold transition-all ${active ? activeClass : idleClass}`}
+        >
+            {label}
+        </button>
+    );
+}
 
 // ─── Upload helper ──────────────────────────────────────────────────────────────
 async function uploadBackgroundImage(file: File): Promise<string> {
@@ -70,6 +147,10 @@ export default function AdminSettingsPage() {
     // Nav styles
     const [navStyles, setNavStyles] = useState<NavStyleConfig>(defaultNavStyle);
 
+    // Named color scheme template
+    const [colorScheme, setColorScheme] = useState<ColorSchemeId>(DEFAULT_COLOR_SCHEME_ID);
+    const [colorSchemes, setColorSchemes] = useState<ColorScheme[]>(listBuiltinColorSchemes());
+
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [toast, setToast] = useState<Toast | null>(null);
@@ -78,34 +159,41 @@ export default function AdminSettingsPage() {
     // Snapshot of the last-saved (or last-loaded) page/nav styles, used to detect
     // whether a Save actually changed anything visual (colors/fonts) so we know
     // whether the live site needs a refresh to pick up the new look.
-    const savedStylesRef = useRef<{ pageStyles: string; navStyles: string }>({
+    const savedStylesRef = useRef<{ pageStyles: string; navStyles: string; colorScheme: ColorSchemeId }>({
         pageStyles: JSON.stringify(defaultPageStyles),
         navStyles: JSON.stringify(defaultNavStyle),
+        colorScheme: DEFAULT_COLOR_SCHEME_ID,
     });
+    const colorSchemesRef = useRef<ColorScheme[]>(listBuiltinColorSchemes());
 
     // ── Load ────────────────────────────────────────────────────────────────────
     useEffect(() => {
         (async () => {
             try {
-                const data = await apiFetch<Record<string, string>>(
-                    "/settings?keys=site_title,footer_text,front_page,posts_page,page_styles,nav_styles,ai_alt_text_enabled,resume_publish_email,public_view_counts",
-                    { cache: "no-store" }
-                );
-                if (data.site_title) setSiteTitle(data.site_title);
-                if (data.footer_text) setFooterText(data.footer_text);
-                if (data.ai_alt_text_enabled === "true") setAiAltTextEnabled(true);
-                if (data.resume_publish_email === "true") setResumePublishEmail(true);
-                if (data.public_view_counts === "true") setPublicViewCounts(true);
-                if (data.front_page) setConfig(parseFrontPageConfig(data.front_page));
-                if (data.posts_page) setPostsPageConfig(parsePostsPageConfig(data.posts_page));
-
-                const loadedPageStyles = parsePageStyles(data.page_styles ?? null);
-                const loadedNavStyles = parseNavStyles(data.nav_styles ?? null);
-                setPageStyles(loadedPageStyles);
-                setNavStyles(loadedNavStyles);
+                const [data, schemes] = await Promise.all([
+                    apiFetch<Record<string, string>>(
+                        "/settings?keys=site_title,footer_text,front_page,posts_page,page_styles,nav_styles,color_scheme,ai_alt_text_enabled,resume_publish_email,public_view_counts",
+                        { cache: "no-store" }
+                    ),
+                    apiFetch<ColorScheme[]>("/color-schemes", { cache: "no-store" }),
+                ]);
+                const loaded = readAdminSettingsForm(data);
+                setColorSchemes(schemes);
+                colorSchemesRef.current = schemes;
+                setSiteTitle(loaded.siteTitle);
+                setFooterText(loaded.footerText);
+                setAiAltTextEnabled(loaded.aiAltTextEnabled);
+                setResumePublishEmail(loaded.resumePublishEmail);
+                setPublicViewCounts(loaded.publicViewCounts);
+                if (loaded.config) setConfig(loaded.config);
+                if (loaded.postsPageConfig) setPostsPageConfig(loaded.postsPageConfig);
+                setPageStyles(loaded.pageStyles);
+                setNavStyles(loaded.navStyles);
+                setColorScheme(loaded.colorScheme);
                 savedStylesRef.current = {
-                    pageStyles: JSON.stringify(loadedPageStyles),
-                    navStyles: JSON.stringify(loadedNavStyles),
+                    pageStyles: JSON.stringify(loaded.pageStyles),
+                    navStyles: JSON.stringify(loaded.navStyles),
+                    colorScheme: loaded.colorScheme,
                 };
             } catch {
                 // settings not saved yet, defaults are fine
@@ -113,6 +201,12 @@ export default function AdminSettingsPage() {
                 setLoading(false);
             }
         })();
+        return () => {
+            const saved = colorSchemesRef.current.find(
+                (scheme) => scheme.id === savedStylesRef.current.colorScheme
+            );
+            applyColorSchemePreview(saved ?? getBuiltinColorScheme(DEFAULT_COLOR_SCHEME_ID));
+        };
     }, []);
 
     // ── Toast ───────────────────────────────────────────────────────────────────
@@ -125,49 +219,25 @@ export default function AdminSettingsPage() {
     const handleSave = async () => {
         setSaving(true);
         try {
-            const newPageStylesJson = JSON.stringify(pageStyles);
-            const newNavStylesJson = JSON.stringify(navStyles);
-            const stylesChanged =
-                newPageStylesJson !== savedStylesRef.current.pageStyles ||
-                newNavStylesJson !== savedStylesRef.current.navStyles;
-
-            const normalizedPostsPage = parsePostsPageConfig(JSON.stringify(postsPageConfig));
-
-            await apiFetch("/settings", {
-                method: "PUT",
-                body: JSON.stringify({
-                    settings: {
-                        site_title: siteTitle,
-                        footer_text: footerText,
-                        ai_alt_text_enabled: aiAltTextEnabled ? "true" : "false",
-                        resume_publish_email: resumePublishEmail ? "true" : "false",
-                        public_view_counts: publicViewCounts ? "true" : "false",
-                        front_page: JSON.stringify(config),
-                        posts_page: JSON.stringify(normalizedPostsPage),
-                        page_styles: newPageStylesJson,
-                        nav_styles: newNavStylesJson,
-                    },
-                }),
+            await saveAdminSettings({
+                siteTitle,
+                footerText,
+                aiAltTextEnabled,
+                resumePublishEmail,
+                publicViewCounts,
+                config,
+                postsPageConfig,
+                pageStyles,
+                navStyles,
+                colorScheme,
+                savedStyles: savedStylesRef.current,
+                setPostsPageConfig,
+                showToast,
+                refresh: () => router.refresh(),
+                markSaved: (next) => {
+                    savedStylesRef.current = next;
+                },
             });
-
-            setPostsPageConfig(normalizedPostsPage);
-            savedStylesRef.current = { pageStyles: newPageStylesJson, navStyles: newNavStylesJson };
-
-            const savedAt = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-            if (stylesChanged) {
-                showToast(
-                    `Settings saved at ${savedAt}. The site has been updated — refreshing to show the new colors and font…`,
-                    "success",
-                    4000
-                );
-                // Let the toast render before the refresh swaps in the new
-                // server-rendered styles (nav bar, page backgrounds, fonts).
-                setTimeout(() => {
-                    router.refresh();
-                }, 600);
-            } else {
-                showToast(`Settings saved at ${savedAt}. The site has been updated.`, "success");
-            }
         } catch {
             showToast("Failed to save settings", "error");
         } finally {
@@ -188,32 +258,17 @@ export default function AdminSettingsPage() {
 
     // ── Tab button helper ──────────────────────────────────────────────────────
     const tabBtn = (id: Tab, label: string) => (
-        <button
-            id={`settings-tab-${id}`}
-            type="button"
+        <SettingsTabButton
+            id={id}
+            label={label}
+            active={activeTab === id}
             onClick={() => setActiveTab(id)}
-            className={`rounded-lg px-4 py-2 text-sm font-semibold transition-all ${
-                activeTab === id
-                    ? "bg-chestnut text-desert-tan shadow dark:bg-caramel dark:text-chestnut-dark"
-                    : "border border-desert-tan-dark bg-white text-chestnut hover:bg-desert-tan dark:border-dark-muted dark:bg-dark-bg dark:text-dark-text dark:hover:bg-dark-surface"
-            }`}
-        >
-            {label}
-        </button>
+        />
     );
 
     return (
         <div className="mx-auto max-w-3xl space-y-6">
-            {/* Toast */}
-            {toast && (
-                <div
-                    className={`fixed right-4 top-4 z-50 max-w-sm rounded-lg px-4 py-3 text-sm font-medium shadow-lg ${
-                        toast.type === "success" ? "bg-green-600 text-white" : "bg-red-600 text-white"
-                    }`}
-                >
-                    {toast.message}
-                </div>
-            )}
+            <SettingsToast toast={toast} />
 
             {/* Header */}
             <div className="flex items-center justify-between">
@@ -224,7 +279,7 @@ export default function AdminSettingsPage() {
                     disabled={saving}
                     className="rounded-lg bg-chestnut px-5 py-2.5 font-semibold text-desert-tan transition-all hover:bg-chestnut-light disabled:opacity-50 dark:bg-caramel dark:text-chestnut-dark dark:hover:bg-caramel-light"
                 >
-                    {saving ? "Saving…" : "Save All"}
+                    {saveButtonLabel(saving)}
                 </button>
             </div>
 
@@ -278,26 +333,13 @@ export default function AdminSettingsPage() {
                                     When on, generate alt text on upload if empty, and allow Generate in Edit Info.
                                 </p>
                             </div>
-                            <button
+                            <SettingsSwitch
                                 id="settings-ai-alt-text"
-                                type="button"
-                                role="switch"
-                                aria-checked={aiAltTextEnabled}
-                                aria-labelledby="settings-ai-alt-text-label"
-                                aria-describedby="settings-ai-alt-text-help"
-                                onClick={() => setAiAltTextEnabled((v) => !v)}
-                                className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${
-                                    aiAltTextEnabled
-                                        ? "bg-chestnut dark:bg-caramel"
-                                        : "bg-desert-tan-dark dark:bg-dark-muted"
-                                }`}
-                            >
-                                <span
-                                    className={`absolute top-0.5 left-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform ${
-                                        aiAltTextEnabled ? "translate-x-5" : "translate-x-0"
-                                    }`}
-                                />
-                            </button>
+                                checked={aiAltTextEnabled}
+                                labelledBy="settings-ai-alt-text-label"
+                                describedBy="settings-ai-alt-text-help"
+                                onToggle={() => setAiAltTextEnabled((v) => !v)}
+                            />
                         </div>
 
                         <div className="flex items-start justify-between gap-4 rounded-lg border border-desert-tan-dark p-3 dark:border-dark-muted">
@@ -316,26 +358,13 @@ export default function AdminSettingsPage() {
                                     page, JSON, and PDF leave it out and link to the contact form.
                                 </p>
                             </div>
-                            <button
+                            <SettingsSwitch
                                 id="settings-resume-email"
-                                type="button"
-                                role="switch"
-                                aria-checked={resumePublishEmail}
-                                aria-labelledby="settings-resume-email-label"
-                                aria-describedby="settings-resume-email-help"
-                                onClick={() => setResumePublishEmail((v) => !v)}
-                                className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${
-                                    resumePublishEmail
-                                        ? "bg-chestnut dark:bg-caramel"
-                                        : "bg-desert-tan-dark dark:bg-dark-muted"
-                                }`}
-                            >
-                                <span
-                                    className={`absolute top-0.5 left-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform ${
-                                        resumePublishEmail ? "translate-x-5" : "translate-x-0"
-                                    }`}
-                                />
-                            </button>
+                                checked={resumePublishEmail}
+                                labelledBy="settings-resume-email-label"
+                                describedBy="settings-resume-email-help"
+                                onToggle={() => setResumePublishEmail((v) => !v)}
+                            />
                         </div>
 
                         <div className="flex items-start justify-between gap-4 rounded-lg border border-desert-tan-dark p-3 dark:border-dark-muted">
@@ -354,28 +383,26 @@ export default function AdminSettingsPage() {
                                     viewer shows views for each photo. Minutes read stay visible to admins only.
                                 </p>
                             </div>
-                            <button
+                            <SettingsSwitch
                                 id="settings-public-views"
-                                type="button"
-                                role="switch"
-                                aria-checked={publicViewCounts}
-                                aria-labelledby="settings-public-views-label"
-                                aria-describedby="settings-public-views-help"
-                                onClick={() => setPublicViewCounts((v) => !v)}
-                                className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${
-                                    publicViewCounts
-                                        ? "bg-chestnut dark:bg-caramel"
-                                        : "bg-desert-tan-dark dark:bg-dark-muted"
-                                }`}
-                            >
-                                <span
-                                    className={`absolute top-0.5 left-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform ${
-                                        publicViewCounts ? "translate-x-5" : "translate-x-0"
-                                    }`}
-                                />
-                            </button>
+                                checked={publicViewCounts}
+                                labelledBy="settings-public-views-label"
+                                describedBy="settings-public-views-help"
+                                onToggle={() => setPublicViewCounts((v) => !v)}
+                            />
                         </div>
                         
+                        <ColorSchemePicker
+                            schemes={colorSchemes}
+                            value={colorScheme}
+                            onChange={setColorScheme}
+                            onSchemesChange={(next) => {
+                                setColorSchemes(next);
+                                colorSchemesRef.current = next;
+                            }}
+                            showToast={showToast}
+                        />
+
                         <NavStyleEditor
                             value={navStyles}
                             onChange={(patch) => setNavStyles((prev) => ({ ...prev, ...patch }))}
@@ -425,6 +452,18 @@ export default function AdminSettingsPage() {
                     <p className="mb-6 text-sm text-olive-dark dark:text-dark-muted">
                         Customize the background, typography, and colors for each section of your site. Content cards will remain opaque and readable. Leave fields blank to use theme defaults.
                     </p>
+                    <div className="mb-6">
+                        <ColorSchemePicker
+                            schemes={colorSchemes}
+                            value={colorScheme}
+                            onChange={setColorScheme}
+                            onSchemesChange={(next) => {
+                                setColorSchemes(next);
+                                colorSchemesRef.current = next;
+                            }}
+                            showToast={showToast}
+                        />
+                    </div>
                     <div className="grid gap-5">
                         <PageStyleEditor
                             label="🏠 Home Page"
@@ -465,7 +504,7 @@ export default function AdminSettingsPage() {
                     disabled={saving}
                     className="rounded-lg bg-chestnut px-5 py-2.5 font-semibold text-desert-tan transition-all hover:bg-chestnut-light disabled:opacity-50 dark:bg-caramel dark:text-chestnut-dark dark:hover:bg-caramel-light"
                 >
-                    {saving ? "Saving…" : "Save All"}
+                    {saveButtonLabel(saving)}
                 </button>
             </div>
         </div>

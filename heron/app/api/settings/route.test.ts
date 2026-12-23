@@ -122,6 +122,38 @@ describe("SETTINGS /api/settings", () => {
             expect(updateSettings).toHaveBeenCalledWith({ page_styles: stylesJson });
         });
 
+        it("normalizes color_scheme to a known template id", async () => {
+            vi.mocked(getAuthUser).mockResolvedValue(MOCK_AUTH_USER as never);
+            const res = await PUT(
+                jsonRequest("PUT", "http://localhost:3000/api/settings", {
+                    settings: { color_scheme: "ocean" }
+                })
+            );
+            expect(res.status).toBe(200);
+            expect(updateSettings).toHaveBeenCalledWith({ color_scheme: "ocean" });
+        });
+
+        it("keeps a custom color_scheme id and falls invalid values back to desert", async () => {
+            vi.mocked(getAuthUser).mockResolvedValue(MOCK_AUTH_USER as never);
+            const custom = await PUT(
+                jsonRequest("PUT", "http://localhost:3000/api/settings", {
+                    key: "color_scheme",
+                    value: "north-studio"
+                })
+            );
+            expect(custom.status).toBe(200);
+            expect(updateSetting).toHaveBeenCalledWith("color_scheme", "north-studio");
+
+            const invalid = await PUT(
+                jsonRequest("PUT", "http://localhost:3000/api/settings", {
+                    key: "color_scheme",
+                    value: "Neon!"
+                })
+            );
+            expect(invalid.status).toBe(200);
+            expect(updateSetting).toHaveBeenCalledWith("color_scheme", "desert");
+        });
+
         it("accepts nav_styles as a batch setting key", async () => {
             vi.mocked(getAuthUser).mockResolvedValue(MOCK_AUTH_USER as never);
             const navJson = JSON.stringify({ bgColor: "red", font: "Inter" });

@@ -4,13 +4,13 @@ export const adminInputClass =
 export const adminLabelClass = "text-sm font-medium text-chestnut-dark dark:text-dark-text";
 
 export const adminCardClass =
-  "rounded-xl border border-desert-tan-dark bg-surface p-4 shadow-[0_2px_8px_rgba(72,9,3,0.08)] dark:border-dark-muted dark:bg-dark-surface";
+  "rounded-xl border border-desert-tan-dark bg-surface p-4 shadow-[var(--shadow-card)] dark:border-dark-muted dark:bg-dark-surface";
 
 export const adminNavLinkClass =
   "rounded-lg border border-desert-tan-dark bg-white px-4 py-2 text-chestnut transition-colors hover:border-caramel hover:bg-desert-tan dark:border-dark-muted dark:bg-dark-bg dark:text-dark-text dark:hover:bg-dark-surface";
 
 export const adminHomeTileClass =
-  "rounded-xl border border-desert-tan-dark bg-surface p-5 text-chestnut shadow-[0_2px_8px_rgba(72,9,3,0.08)] transition-all hover:-translate-y-0.5 hover:border-caramel dark:border-dark-muted dark:bg-dark-surface dark:text-dark-text dark:hover:border-caramel/50";
+  "rounded-xl border border-desert-tan-dark bg-surface p-5 text-chestnut shadow-[var(--shadow-card)] transition-all hover:-translate-y-0.5 hover:border-caramel dark:border-dark-muted dark:bg-dark-surface dark:text-dark-text dark:hover:border-caramel/50";
 
 export const adminQuickActionClass =
   "flex flex-col items-center gap-2 rounded-xl border border-desert-tan-dark bg-white p-5 text-chestnut transition-all hover:-translate-y-0.5 hover:border-caramel hover:bg-desert-tan dark:border-dark-muted dark:bg-dark-bg dark:text-dark-text dark:hover:border-caramel/50 dark:hover:bg-dark-surface";
@@ -22,7 +22,7 @@ export const adminCompactLabelClass =
   "block text-sm font-semibold text-chestnut-dark dark:text-dark-text mb-1";
 
 export const adminSectionClass =
-  "rounded-xl border border-desert-tan-dark bg-surface p-5 shadow-[0_2px_8px_rgba(72,9,3,0.08)] dark:border-dark-muted dark:bg-dark-surface";
+  "rounded-xl border border-desert-tan-dark bg-surface p-5 shadow-[var(--shadow-card)] dark:border-dark-muted dark:bg-dark-surface";
 
 export const adminBtnDanger =
   "rounded-lg border border-red-300 bg-red-50 px-3 py-1.5 text-sm text-red-700 transition-colors hover:bg-red-100 dark:border-red-800 dark:bg-red-900/30 dark:text-red-300 dark:hover:bg-red-900/50";

@@ -54,7 +54,7 @@ export default async function AlbumDetailPage({ params }: PageProps) {
       </header>
 
       {images.length === 0 ? (
-        <p className="rounded-xl border border-desert-tan-dark bg-surface p-4 text-olive shadow-[0_2px_8px_rgba(72,9,3,0.08)] dark:border-dark-muted dark:bg-dark-surface dark:text-dark-muted">
+        <p className="rounded-xl border border-desert-tan-dark bg-surface p-4 text-olive shadow-[var(--shadow-card)] dark:border-dark-muted dark:bg-dark-surface dark:text-dark-muted">
           This album is empty.{" "}
           <ManageAlbumLink
             albumId={album.id}
