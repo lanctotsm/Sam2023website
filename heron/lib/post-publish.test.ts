@@ -136,7 +136,7 @@ describe("resolvePublishFields", () => {
       })
     ).toEqual({
       ok: false,
-      error: "Choose a future date and time, or pick Post now."
+      error: "Choose a future date and time, or post it now."
     });
   });
 

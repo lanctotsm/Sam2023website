@@ -19,9 +19,10 @@ import AlbumSelectModal from "@/components/AlbumSelectModal";
 import MarkdownPreview from "@/components/MarkdownPreview";
 import AdminPostsList from "@/components/admin/AdminPostsList";
 import MarkdownToolbar, { applyMarkdownFormat, getShortcutFormat } from "@/components/admin/MarkdownToolbar";
-import PostPublishControls from "@/components/admin/PostPublishControls";
+import PostPublishActions from "@/components/admin/PostPublishActions";
 import {
   inferPublishTiming,
+  isLivePost,
   publishSuccessMessage,
   resolvePublishFields,
   toDateTimeLocal,
@@ -47,7 +48,8 @@ export default function AdminPostsPage() {
   const [existingPublishedAt, setExistingPublishedAt] = useState<string | null>(null);
   const [ownedImageIds, setOwnedImageIds] = useState<number[] | null>([]);
   const [editingId, setEditingId] = useState<number | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState<PublishChoice | null>(null);
+  const loading = saving !== null;
   const [loadingEdit, setLoadingEdit] = useState(false);
   const [uploadingInline, setUploadingInline] = useState(false);
   const [error, setError] = useState("");
@@ -111,7 +113,7 @@ export default function AdminPostsPage() {
       return;
     }
 
-    setLoading(true);
+    setSaving(choice);
     setError("");
     try {
       const payload = {
@@ -138,7 +140,7 @@ export default function AdminPostsPage() {
       setError(msg);
       toast.error(msg);
     } finally {
-      setLoading(false);
+      setSaving(null);
     }
   };
 
@@ -187,10 +189,6 @@ export default function AdminPostsPage() {
       },
       cancel: { label: "Cancel", onClick: () => {} }
     });
-  };
-
-  const handleCancel = () => {
-    resetEditor();
   };
 
   const addMetadata = () => {
@@ -377,53 +375,6 @@ export default function AdminPostsPage() {
           </div>
         </div>
 
-        <PostPublishControls
-          timing={publishTiming}
-          scheduledLocal={scheduledLocal}
-          disabled={loading}
-          onTimingChange={setPublishTiming}
-          onScheduledLocalChange={setScheduledLocal}
-        />
-
-        {error && <p className="text-copper text-sm dark:text-copper-light">{error}</p>}
-        <div className="flex flex-wrap gap-3">
-          <button
-            type="button"
-            className="rounded-lg bg-chestnut px-4 py-2.5 text-desert-tan transition hover:bg-chestnut-dark disabled:opacity-60 dark:text-dark-text"
-            disabled={loading}
-            onClick={() => savePost(publishTiming)}
-          >
-            {loading ? "Saving..." : "Post"}
-          </button>
-          <button
-            type="button"
-            className="rounded-lg border border-chestnut bg-transparent px-4 py-2.5 text-chestnut transition hover:bg-chestnut/5 disabled:opacity-60 dark:border-dark-text dark:text-dark-text dark:hover:bg-dark-bg"
-            disabled={loading}
-            onClick={() => savePost("draft")}
-          >
-            Save as Draft
-          </button>
-          {editingId && existingStatus !== "archived" && (
-            <button
-              type="button"
-              className="rounded-lg border border-desert-tan-dark bg-transparent px-4 py-2.5 text-olive transition hover:bg-desert-tan/40 disabled:opacity-60 dark:border-dark-muted dark:text-dark-muted dark:hover:bg-dark-bg"
-              disabled={loading}
-              onClick={() => savePost("archived")}
-            >
-              Archive
-            </button>
-          )}
-          {editingId && (
-            <button
-              type="button"
-              className="rounded-lg border border-chestnut bg-transparent px-4 py-2.5 text-chestnut transition hover:bg-chestnut/5 dark:border-dark-text dark:text-dark-text dark:hover:bg-dark-bg"
-              onClick={handleCancel}
-            >
-              Cancel
-            </button>
-          )}
-        </div>
-
         <div className="mt-4 border-t border-desert-tan-dark pt-4 dark:border-dark-muted">
           <h3 className="text-sm font-semibold text-chestnut-dark dark:text-dark-text mb-3">Custom Fields (Metadata)</h3>
           <div className="flex flex-col gap-2">
@@ -470,6 +421,25 @@ export default function AdminPostsPage() {
           </div>
         </div>
 
+        <PostPublishActions
+          timing={publishTiming}
+          scheduledLocal={scheduledLocal}
+          saving={saving}
+          error={error}
+          isEditing={editingId !== null}
+          isLive={isLivePost(existingStatus || "", existingPublishedAt)}
+          existingStatus={existingStatus}
+          onTimingChange={(timing) => {
+            setPublishTiming(timing);
+            setError("");
+          }}
+          onScheduledLocalChange={(value) => {
+            setScheduledLocal(value);
+            setError("");
+          }}
+          onSave={savePost}
+          onCancel={resetEditor}
+        />
       </section>
 
       <AdminPostsList

@@ -129,7 +129,7 @@ export function resolvePublishFields(input: {
   }
 
   if (!isFutureTimestamp(scheduledIso, now)) {
-    return { ok: false, error: "Choose a future date and time, or pick Post now." };
+    return { ok: false, error: "Choose a future date and time, or post it now." };
   }
 
   return { ok: true, status: "published", publishedAt: scheduledIso };
