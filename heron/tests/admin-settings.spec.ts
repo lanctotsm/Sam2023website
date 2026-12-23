@@ -97,7 +97,8 @@ test.describe("Admin settings UI", () => {
             expect((await saved).ok()).toBeTruthy();
 
             await page.goto("/");
-            await expect(page.getByText("Folded paper test", { exact: true })).toBeVisible();
+            // While the page streams in, a hidden copy of the content can sit outside <main>.
+            await expect(page.locator("main").getByText("Folded paper test", { exact: true })).toBeVisible();
             await expect(page.locator("main svg.lucide-origami")).toBeVisible();
         } finally {
             const restored = await page.request.put("/api/settings", {
