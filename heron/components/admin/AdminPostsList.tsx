@@ -1,10 +1,12 @@
 "use client";
 
 import type { Post } from "@/lib/api";
+import { formatMinutesRead, formatViews, type ContentMetrics } from "@/lib/content-metrics";
 import { formatIsoDateTime, isScheduledPost } from "@/lib/post-publish";
 
 type AdminPostsListProps = {
   posts: Post[];
+  metrics: ContentMetrics["posts"] | null;
   editingId: number | null;
   loadingEdit: boolean;
   cardClass: string;
@@ -19,6 +21,7 @@ function getPostDisplayStatus(post: Post) {
 
 export default function AdminPostsList({
   posts,
+  metrics,
   editingId,
   loadingEdit,
   cardClass,
@@ -61,6 +64,13 @@ export default function AdminPostsList({
                       </span>
                     )}
                     <span className="text-olive dark:text-dark-muted">/{post.slug}</span>
+                    {metrics && (
+                      <span className="text-olive dark:text-dark-muted">
+                        {formatViews(metrics[post.id]?.views ?? 0)}
+                        {" · "}
+                        {formatMinutesRead(metrics[post.id]?.readSeconds ?? 0)}
+                      </span>
+                    )}
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-2">

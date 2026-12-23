@@ -34,6 +34,7 @@ import {
   lookupTrafficState,
   normalizeTrafficState
 } from "@/lib/traffic-us-state";
+import { recordContentPageView } from "@/services/content-metrics";
 
 const CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
 let lastCleanupAt = 0;
@@ -454,6 +455,8 @@ export function recordTrafficHit(input: {
       seenAt,
       seenMs: now.getTime()
     });
+
+    recordContentPageView(input.path, now);
   });
 
   write();

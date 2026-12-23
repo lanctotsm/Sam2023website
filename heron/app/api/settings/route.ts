@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { errorResponse, getAuthUser } from "@/lib/api-utils";
+import { PUBLIC_VIEW_COUNTS_SETTING } from "@/lib/content-metrics";
 import { parsePostsPageConfig } from "@/lib/postsPage";
 import { RESUME_PUBLISH_EMAIL_SETTING, resumeEmailIsPublic } from "@/lib/resume/publish-email";
 import { getSetting, getSettings, updateSetting, updateSettings } from "@/services/settings";
@@ -32,6 +33,7 @@ const ALLOWED_SETTING_KEYS = new Set([
     "nav_styles",
     "ai_alt_text_enabled",
     "resume_publish_email",
+    PUBLIC_VIEW_COUNTS_SETTING,
 ]);
 
 const MAX_VALUE_LENGTH = 100_000; // 100 KB

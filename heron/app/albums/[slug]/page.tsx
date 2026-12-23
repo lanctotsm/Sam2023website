@@ -2,7 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import AlbumViewer from "@/components/AlbumViewer";
 import ManageAlbumLink from "@/components/ManageAlbumLink";
+import PublicViewCount from "@/components/PublicViewCount";
 import { getCachedAlbumImages, getCachedPublicAlbum } from "@/services/public-content";
+import { getPublicAlbumViews, getPublicImageViews } from "@/services/public-view-counts";
 import { publicPageMetadata } from "@/lib/site-metadata";
 
 type PageProps = {
@@ -41,8 +43,11 @@ export default async function AlbumDetailPage({ params }: PageProps) {
           {album.description && (
             <p className="mt-3 text-chestnut-dark dark:text-dark-muted">{album.description}</p>
           )}
-          <p className="mt-1 text-sm text-olive dark:text-dark-muted">
-            {images.length} {images.length === 1 ? "photo" : "photos"}
+          <p className="mt-1 flex flex-wrap gap-1.5 text-sm text-olive dark:text-dark-muted">
+            <span>
+              {images.length} {images.length === 1 ? "photo" : "photos"}
+            </span>
+            <PublicViewCount views={getPublicAlbumViews(album.id)} />
           </p>
         </div>
         <ManageAlbumLink albumId={album.id} />
@@ -58,7 +63,7 @@ export default async function AlbumDetailPage({ params }: PageProps) {
           />
         </p>
       ) : (
-        <AlbumViewer images={images} />
+        <AlbumViewer images={images} publicViews={getPublicImageViews(album.id)} />
       )}
     </div>
   );

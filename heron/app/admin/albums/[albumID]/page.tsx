@@ -11,6 +11,8 @@ import type { SortableImage } from "@/components/SortableImageGrid";
 import SortableImageGrid from "@/components/SortableImageGrid";
 import ImageEditModal, { type ImageEditMetadata } from "@/components/ImageEditModal";
 import { apiFetch, getImages, linkAlbumImage } from "@/lib/api";
+import { formatViews } from "@/lib/content-metrics";
+import { useContentMetrics } from "@/lib/use-content-metrics";
 import { postFormDataWithProgress } from "@/lib/upload-with-progress";
 import {
   isZipFile,
@@ -32,6 +34,7 @@ type UploadingFile = { id: string; file: File; progress: number };
 
 export default function AdminAlbumEditorPage() {
   const { confirm } = useDialog();
+  const metrics = useContentMetrics();
   const params = useParams();
   const id = typeof params.albumID === "string" ? parseId(params.albumID) : null;
   const [album, setAlbum] = useState<Album | null>(null);
@@ -411,6 +414,11 @@ export default function AdminAlbumEditorPage() {
         <div>
           <h1 className="text-chestnut dark:text-dark-text">Manage Album</h1>
           <p className="text-chestnut-dark dark:text-dark-muted">Edit album details and manage photos.</p>
+          {metrics && (
+            <p className="text-sm text-olive dark:text-dark-muted">
+              {formatViews(metrics.albums[album.id]?.views ?? 0)}
+            </p>
+          )}
         </div>
         <Link href="/admin/albums" className="rounded-lg border border-chestnut bg-transparent px-4 py-2.5 font-semibold text-chestnut transition hover:bg-chestnut/5 dark:border-dark-text dark:text-dark-text dark:hover:bg-dark-bg">
           Back to albums
@@ -692,6 +700,7 @@ export default function AdminAlbumEditorPage() {
         ) : (
           <SortableImageGrid
             images={images}
+            metrics={metrics?.images ?? null}
             onReorder={handleReorder}
             onEdit={setEditingImage}
             selectedIds={selectedIds}
