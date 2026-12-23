@@ -31,6 +31,24 @@ function expireVisitorCookie(response: NextResponse, request: Request) {
   });
 }
 
+function trafficField(body: unknown, key: "path" | "referrer"): unknown {
+  if (!body || typeof body !== "object" || !(key in body)) {
+    return null;
+  }
+  return (body as Record<string, unknown>)[key];
+}
+
+async function readTrafficBody(request: Request): Promise<{ body: unknown } | NextResponse> {
+  try {
+    return { body: await readBoundedJson(request, MAX_BODY_BYTES) };
+  } catch (err) {
+    if (err instanceof BoundedBodyError && err.message === "Request is too large.") {
+      return errorResponse(err.message, 413);
+    }
+    return errorResponse("Invalid request.", 400);
+  }
+}
+
 export async function POST(request: Request) {
   if (!rateLimit(`traffic:${clientAddress(request)}`, LIMIT, WINDOW_MS)) {
     return errorResponse("Too many requests.", 429);
@@ -41,24 +59,18 @@ export async function POST(request: Request) {
     return new NextResponse(null, { status: 204 });
   }
 
-  let body: unknown;
-  try {
-    body = await readBoundedJson(request, MAX_BODY_BYTES);
-  } catch (err) {
-    if (err instanceof BoundedBodyError && err.message === "Request is too large.") {
-      return errorResponse(err.message, 413);
-    }
-    return errorResponse("Invalid request.", 400);
+  const parsed = await readTrafficBody(request);
+  if (parsed instanceof NextResponse) {
+    return parsed;
   }
 
-  const rawPath = body && typeof body === "object" && "path" in body ? (body as { path: unknown }).path : null;
+  const rawPath = trafficField(parsed.body, "path");
   const path = normalizeTrafficPath(rawPath);
   if (!path || typeof rawPath !== "string") {
     return new NextResponse(null, { status: 204 });
   }
 
-  const referrer =
-    body && typeof body === "object" && "referrer" in body ? (body as { referrer: unknown }).referrer : null;
+  const referrer = trafficField(parsed.body, "referrer");
 
   try {
     const address = clientAddress(request);

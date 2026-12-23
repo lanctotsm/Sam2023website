@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import {
   Bar,
@@ -15,28 +15,26 @@ import {
   XAxis,
   YAxis
 } from "recharts";
+import { adminCardClass } from "@/lib/admin-ui";
 import { trafficBrowserName, trafficDeviceName } from "@/lib/traffic-client-labels";
 import { trafficCountryFlag, trafficCountryName } from "@/lib/traffic-geo";
 import { trafficStateName } from "@/lib/traffic-us-state-labels";
-import { trafficHref, type TrafficBreakdown } from "@/lib/traffic-links";
+import { trafficHref, type TrafficLinkQuery } from "@/lib/traffic-links";
 import type {
   TrafficBrowserRow,
   TrafficCountryRow,
   TrafficDayRow,
   TrafficDeviceRow,
   TrafficPathRow,
-  TrafficRange,
   TrafficReferrerTotals,
   TrafficStateRow
 } from "@/services/traffic";
 
+// A selected visit never carries over to another filter.
+export type TrafficFilters = Required<Omit<TrafficLinkQuery, "visit">>;
+
 type TrafficDashboardProps = {
-  range: TrafficRange;
-  day: string | null;
-  country: string | null;
-  state: string | null;
-  path: string | null;
-  breakdown: TrafficBreakdown | null;
+  filters: TrafficFilters;
   series: TrafficDayRow[];
   countries: TrafficCountryRow[];
   states: TrafficStateRow[];
@@ -46,6 +44,8 @@ type TrafficDashboardProps = {
   paths: TrafficPathRow[];
   showVisitors: boolean;
 };
+
+type ChartColors = { views: string; visitors: string; grid: string; text: string; surface: string };
 
 function useDarkMode(): boolean {
   const [dark, setDark] = useState(false);
@@ -88,13 +88,74 @@ export function TrafficLocalTime({ iso }: { iso: string }) {
   return <time dateTime={iso}>{label}</time>;
 }
 
+function BreakdownChart<Row>({
+  title,
+  description,
+  emptyText,
+  rows,
+  label,
+  count,
+  minHeight,
+  colors,
+  fill,
+  onSelect
+}: {
+  title: string;
+  description?: string;
+  emptyText: string;
+  rows: Row[];
+  label: (row: Row) => string;
+  count: "views" | "visits";
+  minHeight: number;
+  colors: ChartColors;
+  fill: string;
+  onSelect?: (row: Row) => void;
+}) {
+  return (
+    <section className={`${adminCardClass} min-w-0`}>
+      <h3 className="mt-0 text-chestnut dark:text-dark-text">{title}</h3>
+      {description && <p className="mt-1 text-sm text-olive dark:text-dark-muted">{description}</p>}
+      {rows.length === 0 ? (
+        <p className="mt-2 text-olive dark:text-dark-muted">{emptyText}</p>
+      ) : (
+        <div
+          className="mt-3 w-full min-w-0 rounded-lg bg-white dark:bg-dark-bg"
+          style={{ height: Math.max(minHeight, rows.length * 36) }}
+        >
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart
+              data={rows}
+              layout="vertical"
+              margin={{ left: 8, right: 16 }}
+              onClick={onSelect && ((chart) => {
+                const index = Number(chart.activeIndex);
+                const row = Number.isInteger(index) ? rows[index] : undefined;
+                if (row) {
+                  onSelect(row);
+                }
+              })}
+            >
+              <CartesianGrid stroke={colors.grid} strokeDasharray="3 3" />
+              <XAxis type="number" allowDecimals={false} tick={{ fill: colors.text, fontSize: 12 }} />
+              <YAxis type="category" dataKey={label} width={140} tick={{ fill: colors.text, fontSize: 12 }} />
+              <Tooltip contentStyle={{ background: colors.surface, borderColor: colors.grid, color: colors.text }} />
+              <Bar
+                dataKey={count}
+                name={count === "views" ? "Views" : "Visits"}
+                fill={fill}
+                cursor={onSelect ? "pointer" : undefined}
+                maxBarSize={22}
+              />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function TrafficDashboard({
-  range,
-  day,
-  country,
-  state,
-  path,
-  breakdown,
+  filters,
   series,
   countries,
   states,
@@ -104,6 +165,7 @@ export default function TrafficDashboard({
   paths,
   showVisitors
 }: TrafficDashboardProps) {
+  const { day, country, state, path } = filters;
   const router = useRouter();
   const dark = useDarkMode();
   const [hidden, setHidden] = useState<{ views: boolean; visitors: boolean }>({
@@ -111,70 +173,19 @@ export default function TrafficDashboard({
     visitors: false
   });
 
-  const colors = dark
+  const colors: ChartColors = dark
     ? { views: "#ece2c8", visitors: "#ce793a", grid: "#3a3532", text: "#ece2c8", surface: "#232120" }
     : { views: "#480903", visitors: "#ce793a", grid: "#e5e5e5", text: "#5c4d17", surface: "#ffffff" };
 
-  const countryRows = useMemo(
-    () =>
-      countries.map((row) => ({
-        ...row,
-        label: `${trafficCountryFlag(row.country)} ${trafficCountryName(row.country)}`.trim()
-      })),
-    [countries]
-  );
-
-  const stateRows = useMemo(
-    () =>
-      states.map((row) => ({
-        ...row,
-        label: trafficStateName(row.state)
-      })),
-    [states]
-  );
-
-  const deviceRows = useMemo(
-    () =>
-      devices.map((row) => ({
-        ...row,
-        label: trafficDeviceName(row.device)
-      })),
-    [devices]
-  );
-
-  const browserRows = useMemo(
-    () =>
-      browsers.map((row) => ({
-        ...row,
-        label: trafficBrowserName(row.browser)
-      })),
-    [browsers]
-  );
-
-  function go(next: {
-    day?: string | null;
-    country?: string | null;
-    state?: string | null;
-    path?: string | null;
-  }) {
-    router.push(
-      trafficHref({
-        range,
-        day: next.day === undefined ? day : next.day,
-        country: next.country === undefined ? country : next.country,
-        state: next.state === undefined ? state : next.state,
-        path: next.path === undefined ? path : next.path,
-        breakdown
-      }),
-      { scroll: false }
-    );
+  function go(next: Partial<Pick<TrafficFilters, "day" | "country" | "state" | "path">>) {
+    router.push(trafficHref({ ...filters, ...next }), { scroll: false });
   }
 
   const empty = series.every((row) => row.views === 0);
 
   return (
     <div className="grid min-w-0 gap-4">
-      <section className="min-w-0 rounded-xl border border-desert-tan-dark bg-surface p-4 shadow-[0_2px_8px_rgba(72,9,3,0.08)] dark:border-dark-muted dark:bg-dark-surface">
+      <section className={`${adminCardClass} min-w-0`}>
         <h3 className="mt-0 text-chestnut dark:text-dark-text">Views by day</h3>
         <p className="mt-1 text-sm text-olive dark:text-dark-muted">
           Click a day to filter. Drag the brush to zoom the chart. Click the legend to hide a series.
@@ -235,214 +246,86 @@ export default function TrafficDashboard({
         )}
       </section>
 
-      {country ? null : (
-        <section className="min-w-0 rounded-xl border border-desert-tan-dark bg-surface p-4 shadow-[0_2px_8px_rgba(72,9,3,0.08)] dark:border-dark-muted dark:bg-dark-surface">
-          <h3 className="mt-0 text-chestnut dark:text-dark-text">Countries</h3>
-          <p className="mt-1 text-sm text-olive dark:text-dark-muted">
-            Click a country bar to filter the dashboard. United States opens a state breakdown.
-          </p>
-          {countryRows.length === 0 ? (
-            <p className="mt-2 text-olive dark:text-dark-muted">No country totals yet.</p>
-          ) : (
-            <div className="mt-3 w-full min-w-0 rounded-lg bg-white dark:bg-dark-bg" style={{ height: Math.max(220, countryRows.length * 36) }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={countryRows}
-                  layout="vertical"
-                  margin={{ left: 8, right: 16 }}
-                  onClick={(state) => {
-                    const index = typeof state.activeIndex === "number" ? state.activeIndex : Number(state.activeIndex);
-                    const row = Number.isInteger(index) ? countryRows[index] : undefined;
-                    if (row) {
-                      go({ country: row.country, state: null });
-                    }
-                  }}
-                >
-                  <CartesianGrid stroke={colors.grid} strokeDasharray="3 3" />
-                  <XAxis type="number" allowDecimals={false} tick={{ fill: colors.text, fontSize: 12 }} />
-                  <YAxis
-                    type="category"
-                    dataKey="label"
-                    width={140}
-                    tick={{ fill: colors.text, fontSize: 12 }}
-                  />
-                  <Tooltip
-                    contentStyle={{ background: colors.surface, borderColor: colors.grid, color: colors.text }}
-                  />
-                  <Bar dataKey="views" name="Views" fill={colors.visitors} cursor="pointer" maxBarSize={22} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </section>
+      {!country && (
+        <BreakdownChart
+          title="Countries"
+          description="Click a country bar to filter the dashboard. United States opens a state breakdown."
+          emptyText="No country totals yet."
+          rows={countries}
+          label={(row) => `${trafficCountryFlag(row.country)} ${trafficCountryName(row.country)}`.trim()}
+          count="views"
+          minHeight={220}
+          colors={colors}
+          fill={colors.visitors}
+          onSelect={(row) => go({ country: row.country, state: null })}
+        />
       )}
 
-      {country === "US" && !state ? (
-        <section className="min-w-0 rounded-xl border border-desert-tan-dark bg-surface p-4 shadow-[0_2px_8px_rgba(72,9,3,0.08)] dark:border-dark-muted dark:bg-dark-surface">
-          <h3 className="mt-0 text-chestnut dark:text-dark-text">U.S. states</h3>
-          <p className="mt-1 text-sm text-olive dark:text-dark-muted">Click a state bar to see visits from that state.</p>
-          {stateRows.length === 0 ? (
-            <p className="mt-2 text-olive dark:text-dark-muted">No U.S. state totals yet.</p>
-          ) : (
-            <div className="mt-3 w-full min-w-0 rounded-lg bg-white dark:bg-dark-bg" style={{ height: Math.max(220, stateRows.length * 36) }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={stateRows}
-                  layout="vertical"
-                  margin={{ left: 8, right: 16 }}
-                  onClick={(chart) => {
-                    const index = typeof chart.activeIndex === "number" ? chart.activeIndex : Number(chart.activeIndex);
-                    const row = Number.isInteger(index) ? stateRows[index] : undefined;
-                    if (row) {
-                      go({ country: "US", state: row.state });
-                    }
-                  }}
-                >
-                  <CartesianGrid stroke={colors.grid} strokeDasharray="3 3" />
-                  <XAxis type="number" allowDecimals={false} tick={{ fill: colors.text, fontSize: 12 }} />
-                  <YAxis
-                    type="category"
-                    dataKey="label"
-                    width={140}
-                    tick={{ fill: colors.text, fontSize: 12 }}
-                  />
-                  <Tooltip
-                    contentStyle={{ background: colors.surface, borderColor: colors.grid, color: colors.text }}
-                  />
-                  <Bar dataKey="views" name="Views" fill={colors.visitors} cursor="pointer" maxBarSize={22} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </section>
-      ) : null}
-
-      {path ? null : (
-        <section className="min-w-0 rounded-xl border border-desert-tan-dark bg-surface p-4 shadow-[0_2px_8px_rgba(72,9,3,0.08)] dark:border-dark-muted dark:bg-dark-surface">
-          <h3 className="mt-0 text-chestnut dark:text-dark-text">Pages</h3>
-          <p className="mt-1 text-sm text-olive dark:text-dark-muted">Click a page bar to filter the dashboard.</p>
-          {paths.length === 0 ? (
-            <p className="mt-2 text-olive dark:text-dark-muted">No page totals yet.</p>
-          ) : (
-            <div className="mt-3 w-full min-w-0 rounded-lg bg-white dark:bg-dark-bg" style={{ height: Math.max(220, paths.length * 36) }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={paths}
-                  layout="vertical"
-                  margin={{ left: 8, right: 16 }}
-                  onClick={(state) => {
-                    const index = typeof state.activeIndex === "number" ? state.activeIndex : Number(state.activeIndex);
-                    const row = Number.isInteger(index) ? paths[index] : undefined;
-                    if (row) {
-                      go({ path: row.path });
-                    }
-                  }}
-                >
-                  <CartesianGrid stroke={colors.grid} strokeDasharray="3 3" />
-                  <XAxis type="number" allowDecimals={false} tick={{ fill: colors.text, fontSize: 12 }} />
-                  <YAxis
-                    type="category"
-                    dataKey="path"
-                    width={140}
-                    tick={{ fill: colors.text, fontSize: 12 }}
-                  />
-                  <Tooltip
-                    contentStyle={{ background: colors.surface, borderColor: colors.grid, color: colors.text }}
-                  />
-                  <Bar dataKey="views" name="Views" fill={colors.views} cursor="pointer" maxBarSize={22} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-        </section>
+      {country === "US" && !state && (
+        <BreakdownChart
+          title="U.S. states"
+          description="Click a state bar to see visits from that state."
+          emptyText="No U.S. state totals yet."
+          rows={states}
+          label={(row) => trafficStateName(row.state)}
+          count="views"
+          minHeight={220}
+          colors={colors}
+          fill={colors.visitors}
+          onSelect={(row) => go({ country: "US", state: row.state })}
+        />
       )}
 
-      <section className="min-w-0 rounded-xl border border-desert-tan-dark bg-surface p-4 shadow-[0_2px_8px_rgba(72,9,3,0.08)] dark:border-dark-muted dark:bg-dark-surface">
-        <h3 className="mt-0 text-chestnut dark:text-dark-text">Devices</h3>
-        <p className="mt-1 text-sm text-olive dark:text-dark-muted">
-          Desktop, mobile, and tablet totals for the current filter.
-        </p>
-        {deviceRows.length === 0 ? (
-          <p className="mt-2 text-olive dark:text-dark-muted">No device totals yet.</p>
-        ) : (
-          <div className="mt-3 w-full min-w-0 rounded-lg bg-white dark:bg-dark-bg" style={{ height: Math.max(180, deviceRows.length * 36) }}>
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={deviceRows} layout="vertical" margin={{ left: 8, right: 16 }}>
-                <CartesianGrid stroke={colors.grid} strokeDasharray="3 3" />
-                <XAxis type="number" allowDecimals={false} tick={{ fill: colors.text, fontSize: 12 }} />
-                <YAxis
-                  type="category"
-                  dataKey="label"
-                  width={140}
-                  tick={{ fill: colors.text, fontSize: 12 }}
-                />
-                <Tooltip
-                  contentStyle={{ background: colors.surface, borderColor: colors.grid, color: colors.text }}
-                />
-                <Bar dataKey="views" name="Views" fill={colors.visitors} maxBarSize={22} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        )}
-      </section>
+      {!path && (
+        <BreakdownChart
+          title="Pages"
+          description="Click a page bar to filter the dashboard."
+          emptyText="No page totals yet."
+          rows={paths}
+          label={(row) => row.path}
+          count="views"
+          minHeight={220}
+          colors={colors}
+          fill={colors.views}
+          onSelect={(row) => go({ path: row.path })}
+        />
+      )}
 
-      <section className="min-w-0 rounded-xl border border-desert-tan-dark bg-surface p-4 shadow-[0_2px_8px_rgba(72,9,3,0.08)] dark:border-dark-muted dark:bg-dark-surface">
-        <h3 className="mt-0 text-chestnut dark:text-dark-text">Browsers</h3>
-        <p className="mt-1 text-sm text-olive dark:text-dark-muted">
-          Browser family totals for the current filter. Full browser strings are not stored.
-        </p>
-        {browserRows.length === 0 ? (
-          <p className="mt-2 text-olive dark:text-dark-muted">No browser totals yet.</p>
-        ) : (
-          <div className="mt-3 w-full min-w-0 rounded-lg bg-white dark:bg-dark-bg" style={{ height: Math.max(180, browserRows.length * 36) }}>
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={browserRows} layout="vertical" margin={{ left: 8, right: 16 }}>
-                <CartesianGrid stroke={colors.grid} strokeDasharray="3 3" />
-                <XAxis type="number" allowDecimals={false} tick={{ fill: colors.text, fontSize: 12 }} />
-                <YAxis
-                  type="category"
-                  dataKey="label"
-                  width={140}
-                  tick={{ fill: colors.text, fontSize: 12 }}
-                />
-                <Tooltip
-                  contentStyle={{ background: colors.surface, borderColor: colors.grid, color: colors.text }}
-                />
-                <Bar dataKey="views" name="Views" fill={colors.views} maxBarSize={22} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        )}
-      </section>
+      <BreakdownChart
+        title="Devices"
+        description="Desktop, mobile, and tablet totals for the current filter."
+        emptyText="No device totals yet."
+        rows={devices}
+        label={(row) => trafficDeviceName(row.device)}
+        count="views"
+        minHeight={180}
+        colors={colors}
+        fill={colors.visitors}
+      />
 
-      <section className="min-w-0 rounded-xl border border-desert-tan-dark bg-surface p-4 shadow-[0_2px_8px_rgba(72,9,3,0.08)] dark:border-dark-muted dark:bg-dark-surface">
-        <h3 className="mt-0 text-chestnut dark:text-dark-text">Referrers</h3>
-        {referrers.rows.length === 0 ? (
-          <p className="mt-2 text-olive dark:text-dark-muted">No visits from other sites for this filter yet.</p>
-        ) : (
-          <>
-            <p className="mt-1 text-sm text-olive dark:text-dark-muted">{referrerSummary(referrers)}</p>
-            <div className="mt-3 w-full min-w-0 rounded-lg bg-white dark:bg-dark-bg" style={{ height: Math.max(180, referrers.rows.length * 36) }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={referrers.rows} layout="vertical" margin={{ left: 8, right: 16 }}>
-                  <CartesianGrid stroke={colors.grid} strokeDasharray="3 3" />
-                  <XAxis type="number" allowDecimals={false} tick={{ fill: colors.text, fontSize: 12 }} />
-                  <YAxis
-                    type="category"
-                    dataKey="host"
-                    width={140}
-                    tick={{ fill: colors.text, fontSize: 12 }}
-                  />
-                  <Tooltip
-                    contentStyle={{ background: colors.surface, borderColor: colors.grid, color: colors.text }}
-                  />
-                  <Bar dataKey="visits" name="Visits" fill={colors.visitors} maxBarSize={22} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </>
-        )}
-      </section>
+      <BreakdownChart
+        title="Browsers"
+        description="Browser family totals for the current filter. Full browser strings are not stored."
+        emptyText="No browser totals yet."
+        rows={browsers}
+        label={(row) => trafficBrowserName(row.browser)}
+        count="views"
+        minHeight={180}
+        colors={colors}
+        fill={colors.views}
+      />
+
+      <BreakdownChart
+        title="Referrers"
+        description={referrers.rows.length > 0 ? referrerSummary(referrers) : undefined}
+        emptyText="No page views from other sites for this filter yet."
+        rows={referrers.rows}
+        label={(row) => row.host}
+        count="visits"
+        minHeight={180}
+        colors={colors}
+        fill={colors.visitors}
+      />
     </div>
   );
 }

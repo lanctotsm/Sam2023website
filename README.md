@@ -114,6 +114,10 @@ The resume is edited at `/admin/resume`, stored as a JSON Resume v1.0.0 document
 - **Typst is pinned to v0.15.1** — the same version `infra/lightsail-image/provision.sh` installs — so local and production output match. For local PDF rendering, install it from [typst/typst releases](https://github.com/typst/typst/releases) and set `TYPST_PATH` in `.env.local` if it is not on PATH. Without the binary, saves still work and the PDF reports as unavailable.
 - Production requires the runtime image rebuilt (via `build-lightsail-runtime.yml`) after the Typst provisioning change, or the PDF will fail to render until it is.
 
+### PR complexity lint
+
+From `heron/`, run `npm run lint:complexity -- origin/main` to check your tracked changes against the merge base with `origin/main`. Stage new files to include them. The check rejects classic ESLint complexity scores of 15 or more in changed JavaScript and TypeScript files, excluding tests and generated `next-env.d.ts`. CI runs the same check against the base parent of its PR merge checkout.
+
 ## 🚢 Deployment
 
 Deployments are automated via GitHub Actions to AWS Lightsail. The pipeline builds the Next.js app as a standalone output, rsyncs artifacts to the instance, and runs the app with pm2. The database lives in `/var/lib/heron-cms/data` on the server so it is not overwritten on deploy.

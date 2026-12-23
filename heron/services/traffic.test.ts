@@ -316,7 +316,7 @@ describe("recordTrafficHit", () => {
     sqlite.close();
   });
 
-  it("totals referrers by visit and keeps visits without one out of the rows", async () => {
+  it("totals referrers by page view and keeps page views without one out of the rows", async () => {
     const { traffic, sqlite } = await loadTraffic();
     const now = new Date("2026-12-21T12:00:00.000Z");
     const hit = (path: string, referrerHost: string | null, at = now) =>
@@ -355,6 +355,81 @@ describe("recordTrafficHit", () => {
       totalVisits: 1
     });
     expect(traffic.getTrafficReport({ country: "US", range: 7 }, now).referrers.totalVisits).toBe(0);
+    sqlite.close();
+  });
+
+  it("uses the same scoped path buckets for the report and the visit list", async () => {
+    const { traffic, sqlite } = await loadTraffic();
+    const now = new Date("2026-12-22T12:00:00.000Z");
+    const day = "2026-12-21";
+    const hit = (at: string) => traffic.recordTrafficHit({
+      path: "/resume",
+      address: "203.0.113.10",
+      userAgent: "Mozilla/5.0",
+      country: "US",
+      state: "CA",
+      referrerHost: "example.com",
+      now: new Date(at)
+    });
+    hit(`${day}T23:59:59.999Z`);
+    hit("2026-12-22T00:00:00.000Z");
+    sqlite.prepare(
+      `UPDATE traffic_page_views
+       SET bucket_path = '/other', bucket_country_path = '/posts', bucket_state_path = '/albums'
+       WHERE viewed_at < ?`
+    ).run("2026-12-22T00:00:00.000Z");
+    sqlite.prepare(
+      `UPDATE traffic_page_views
+       SET bucket_path = NULL, bucket_country = NULL, bucket_state = NULL,
+           bucket_country_path = NULL, bucket_state_path = NULL
+       WHERE viewed_at >= ?`
+    ).run("2026-12-22T00:00:00.000Z");
+
+    const matchingQueries = [
+      { day, path: "/other" },
+      { day, country: "US", path: "/posts" },
+      { day, state: "CA", path: "/albums" },
+      { day: "2026-12-22", state: "CA", path: "/resume" }
+    ];
+    for (const query of matchingQueries) {
+      const report = traffic.getTrafficReport(query, now);
+      expect(report.devices[0]?.views).toBe(1);
+      expect(report.browsers[0]?.views).toBe(1);
+      expect(report.referrers.totalVisits).toBe(1);
+      expect(traffic.listTrafficVisits(query, now)).toHaveLength(1);
+    }
+
+    expect(traffic.getTrafficReport({ day, path: "/resume" }, now).views).toBe(1);
+    expect(traffic.getTrafficReport({ day, path: "/other" }, now).views).toBe(0);
+
+    const wrongBucket = { day, state: "CA", path: "/posts" };
+    expect(traffic.getTrafficReport(wrongBucket, now).views).toBe(0);
+    expect(traffic.listTrafficVisits(wrongBucket, now)).toEqual([]);
+    sqlite.close();
+  });
+
+  it("returns only the selected day's ranked path, country, and state rows", async () => {
+    const { traffic, sqlite } = await loadTraffic();
+    const now = new Date("2026-12-22T12:00:00.000Z");
+    const day = "2026-12-21";
+    sqlite.exec(`
+      INSERT INTO traffic_paths_daily (day, path, views)
+      VALUES ('${day}', '/posts', 2), ('${day}', '/albums', 2), ('2026-12-22', '/other', 99);
+      INSERT INTO traffic_countries_daily (day, country, views, visitors)
+      VALUES ('${day}', 'US', 2, 1), ('${day}', 'FR', 2, 2), ('2026-12-22', 'GB', 99, 2);
+      INSERT INTO traffic_states_daily (day, state, views, visitors)
+      VALUES ('${day}', 'NY', 1, 0), ('${day}', 'CA', 1, 1), ('2026-12-22', 'WA', 99, 2);
+    `);
+    const report = traffic.getTrafficReport({ day }, now);
+    expect(report.paths).toEqual([{ path: "/albums", views: 2 }, { path: "/posts", views: 2 }]);
+    expect(report.countries).toEqual([
+      { country: "FR", views: 2, visitors: 2 },
+      { country: "US", views: 2, visitors: 1 }
+    ]);
+    expect(traffic.getTrafficReport({ day, country: "US" }, now).states).toEqual([
+      { state: "CA", views: 1, visitors: 1 },
+      { state: "NY", views: 1, visitors: 0 }
+    ]);
     sqlite.close();
   });
 
@@ -481,4 +556,5 @@ describe("recordTrafficHit", () => {
     expect(overflow.some((visit) => visit.country === "FR")).toBe(true);
     sqlite.close();
   });
+
 });

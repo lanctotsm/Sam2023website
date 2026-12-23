@@ -1,7 +1,15 @@
 import fs from "node:fs";
 import Database from "better-sqlite3";
 import type { deleteObjects } from "./s3";
-import { contentMentionsImage, imageObjectKeys } from "./unlinked-image";
+import {
+  contentMentionsImage,
+  deleteImageIfUnattached,
+  IMAGE_KEY_COLUMNS,
+  imageObjectKeys,
+  readImageAttachments,
+  removableObjectKeys,
+  type ImageKeyFields
+} from "./unlinked-image";
 
 const MINIMUM_AGE_HOURS = 24;
 const REQUIRED_TABLES = ["images", "album_images", "post_inline_images", "posts", "albums", "settings"] as const;
@@ -16,14 +24,10 @@ type Storage = {
   deleteObjects: typeof deleteObjects;
 };
 
-type ImageRow = {
+type ImageRow = ImageKeyFields & {
   id: number;
-  s3_key: string | null;
-  s3_key_thumb: string | null;
-  s3_key_large: string | null;
-  s3_key_original: string | null;
   name: string | null;
-  created_at: string | null;
+  createdAt: string | null;
 };
 
 /** Deletion requires an explicit CLI flag. A dry-run environment variable never opts in. */
@@ -74,86 +78,38 @@ function createdAtMs(value: string | null): number | null {
   return Number.isFinite(ms) ? ms : null;
 }
 
-function storedKeys(row: Pick<ImageRow, "s3_key" | "s3_key_thumb" | "s3_key_large" | "s3_key_original">): string[] {
-  return imageObjectKeys({
-    s3Key: row.s3_key,
-    s3KeyThumb: row.s3_key_thumb,
-    s3KeyLarge: row.s3_key_large,
-    s3KeyOriginal: row.s3_key_original
-  });
-}
-
-function contentCorpus(db: Database.Database): string {
-  const posts = db.prepare("SELECT markdown, summary, metadata FROM posts").all() as Record<string, unknown>[];
-  const albums = db.prepare("SELECT description FROM albums").all() as Record<string, unknown>[];
-  const settings = db.prepare("SELECT value FROM settings").all() as Record<string, unknown>[];
-  const parts: string[] = [];
-  for (const row of [...posts, ...albums, ...settings]) {
-    for (const value of Object.values(row)) {
-      if (typeof value === "string" && value) parts.push(value);
-    }
-  }
-  return parts.join("\n");
-}
-
-function linkedImageIds(db: Database.Database): Set<number> {
-  const rows = db.prepare(
-    `SELECT image_id FROM album_images
-     UNION
-     SELECT image_id FROM post_inline_images`
-  ).all() as { image_id: number }[];
-  return new Set(rows.map((row) => row.image_id));
+function isOldEnough(createdAt: string | null, cutoff: number): boolean {
+  const created = createdAtMs(createdAt);
+  return created !== null && created <= cutoff;
 }
 
 function unusedImages(db: Database.Database, cutoff: number): ImageRow[] {
-  const linked = linkedImageIds(db);
-  const content = contentCorpus(db);
+  const { linkedIds, content } = readImageAttachments(db);
   const rows = db.prepare(
-    "SELECT id, s3_key, s3_key_thumb, s3_key_large, s3_key_original, name, created_at FROM images ORDER BY id"
+    `SELECT id, ${IMAGE_KEY_COLUMNS}, name, created_at AS createdAt FROM images ORDER BY id`
   ).all() as ImageRow[];
-  return rows.filter((row) => {
-    if (linked.has(row.id)) return false;
-    const created = createdAtMs(row.created_at);
-    if (created === null || created > cutoff) return false;
-    return !contentMentionsImage(storedKeys(row), content);
-  });
+  return rows.filter((row) =>
+    !linkedIds.has(row.id) &&
+    isOldEnough(row.createdAt, cutoff) &&
+    !contentMentionsImage(imageObjectKeys(row), content)
+  );
 }
 
-function keysStillReferenced(dbPath: string, keys: string[]): Set<string> {
-  if (keys.length === 0) return new Set();
+function unsharedObjectKeys(dbPath: string, keys: string[]): string[] {
+  if (keys.length === 0) return [];
   const db = openDatabase(dbPath);
   try {
-    const remaining = new Set<string>();
-    const rows = db.prepare("SELECT s3_key, s3_key_thumb, s3_key_large, s3_key_original FROM images").all() as ImageRow[];
-    for (const row of rows) {
-      for (const key of storedKeys(row)) remaining.add(key);
-    }
-    return new Set(keys.filter((key) => remaining.has(key)));
+    const rows = db.prepare(`SELECT ${IMAGE_KEY_COLUMNS} FROM images`).all() as ImageKeyFields[];
+    return removableObjectKeys(keys, rows);
   } finally {
     db.close();
   }
 }
 
-/** Read and delete in one transaction so a new attachment cannot land in between. */
 function deleteIfStillUnused(dbPath: string, id: number, cutoff: number): string[] | null {
   const db = new Database(dbPath, { fileMustExist: true });
   try {
-    const remove = db.transaction(() => {
-      const stillUnused = unusedImages(db, cutoff).some((image) => image.id === id);
-      if (!stillUnused) return null;
-      const row = db.prepare(
-        "SELECT id, s3_key, s3_key_thumb, s3_key_large, s3_key_original, name, created_at FROM images WHERE id = ?"
-      ).get(id) as ImageRow | undefined;
-      const keys = row ? storedKeys(row) : [];
-      const result = db.prepare(
-        `DELETE FROM images
-         WHERE id = ?
-           AND id NOT IN (SELECT image_id FROM album_images)
-           AND id NOT IN (SELECT image_id FROM post_inline_images)`
-      ).run(id);
-      return result.changes === 1 ? keys : null;
-    });
-    return remove();
+    return deleteImageIfUnattached(db, id, (createdAt) => isOldEnough(createdAt, cutoff));
   } finally {
     db.close();
   }
@@ -183,7 +139,7 @@ export async function cleanupUnusedImages(
   if (!options.apply) {
     for (const image of candidates.slice(0, 50)) {
       const label = image.name?.trim() || "(untitled)";
-      log(`  #${image.id} ${label} ${storedKeys(image).join(", ")}`);
+      log(`  #${image.id} ${label} ${imageObjectKeys(image).join(", ")}`);
     }
     if (candidates.length > 50) log(`  ... and ${candidates.length - 50} more`);
     log("Dry run: no images deleted. Review the candidates before rerunning with --apply.");
@@ -199,8 +155,7 @@ export async function cleanupUnusedImages(
     if (!keys) continue;
 
     deletedImages += 1;
-    const shared = keysStillReferenced(options.dbPath, keys);
-    const removable = keys.filter((key) => !shared.has(key));
+    const removable = unsharedObjectKeys(options.dbPath, keys);
     if (removable.length === 0) continue;
     await storage.deleteObjects(removable);
     deletedObjects += removable.length;
