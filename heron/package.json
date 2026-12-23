@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
+    "lint:complexity": "node scripts/lint-complexity.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --config=vitest.config.mts",
     "test:watch": "vitest --config=vitest.config.mts",

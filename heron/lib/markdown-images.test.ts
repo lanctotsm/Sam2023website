@@ -23,8 +23,17 @@ describe("parseImageDisplaySize", () => {
 
   it("rejects out-of-range values", () => {
     expect(parseImageDisplaySize("8")).toBeNull();
+    expect(parseImageDisplaySize("4001")).toBeNull();
     expect(parseImageDisplaySize("2%")).toBeNull();
+    expect(parseImageDisplaySize("101%")).toBeNull();
     expect(parseImageDisplaySize("wide")).toBeNull();
+  });
+
+  it("accepts inclusive bounds after rounding", () => {
+    expect(parseImageDisplaySize("15.5px")).toEqual({ unit: "px", value: 16 });
+    expect(parseImageDisplaySize("4000px")).toEqual({ unit: "px", value: 4000 });
+    expect(parseImageDisplaySize("4.5%")).toEqual({ unit: "%", value: 5 });
+    expect(parseImageDisplaySize("100%")).toEqual({ unit: "%", value: 100 });
   });
 });
 
@@ -64,6 +73,51 @@ describe("findMarkdownImages", () => {
       "\\![Escaped](/escaped.png)",
       "![Real](/real.png)"
     ].join("\n");
+    expect(findMarkdownImages(markdown).map((image) => image.url)).toEqual(["/real.png"]);
+  });
+
+  it("preserves nested destination parentheses, legacy options, and exact offsets", () => {
+    const before = "📷 Before ";
+    const raw = '![Photo](\t/images/a(b(c)d).png\t=32.5% "A (nested) title" \t)';
+    expect(findMarkdownImages(`${before}${raw}) after`)).toEqual([
+      {
+        start: before.length,
+        end: before.length + raw.length,
+        raw,
+        alt: "Photo",
+        url: "/images/a(b(c)d).png",
+        title: "A (nested) title",
+        size: { unit: "%", value: 33 }
+      }
+    ]);
+  });
+
+  it("leaves malformed destinations and options as literal text", () => {
+    const literal = '![Broken](</missing.png) ![Bad size](/a.png =wide) ![Unclosed title](/a.png "oops)';
+    const markdown = literal + "\n![Real](/real.png)";
+    expect(rewriteMarkdownImagesForRender(markdown)).toBe(
+      `${literal}\n![Real](/real.png "heron-i:0")`
+    );
+  });
+
+  it("requires matching fence markers and skips fenced backticks when closing inline code", () => {
+    const markdown = [
+      "Unmatched `![Before fence](/before.png)",
+      "  ~~~~ markdown",
+      "~~~",
+      "`![Short fence](/short.png)",
+      "````",
+      "![Wrong marker](/wrong.png)",
+      "  ~~~~~  ",
+      "![After fence](/after.png)",
+      "~~~",
+      "![Unclosed fence](/unclosed.png)"
+    ].join("\n");
+    expect(findMarkdownImages(markdown).map((image) => image.url)).toEqual(["/before.png", "/after.png"]);
+  });
+
+  it("closes inline code only at an equal-length backtick run", () => {
+    const markdown = "`` ![Code](/code.png) ` ![Still code](/still.png) `` \\`![Real](/real.png)";
     expect(findMarkdownImages(markdown).map((image) => image.url)).toEqual(["/real.png"]);
   });
 });
@@ -179,10 +233,38 @@ describe("formatMarkdownImage and buildInsertedImageMarkdown", () => {
 });
 
 describe("image placement", () => {
-  it("detects inline images that share a line with text", () => {
-    expect(detectMarkdownImagePlacement("Look ![A](https://cdn.example/a.jpg) here", 0)).toBe("inline");
-    expect(detectMarkdownImagePlacement("Hello\n\n![A](https://cdn.example/a.jpg)\n\nWorld", 0)).toBe("block");
-    expect(detectMarkdownImagePlacement("Hello\n![A](https://cdn.example/a.jpg)\nWorld", 0)).toBe("inline");
+  it.each([
+    ["Look ![A](https://cdn.example/a.jpg) here", "inline"],
+    ["Hello\n\n![A](https://cdn.example/a.jpg)\n\nWorld", "block"],
+    ["Hello\n![A](https://cdn.example/a.jpg)\nWorld", "inline"],
+    ["No image", "block"]
+  ])("detects placement using the selected match in %j", (markdown, placement) => {
+    const [image] = findMarkdownImages(markdown);
+    expect(detectMarkdownImagePlacement(markdown, image)).toBe(placement);
+  });
+
+  it("uses the second image's offsets and preserves its legacy Markdown when moving it", () => {
+    const before = [
+      "📷 ![First](</photo (copy).png>) beside text",
+      "```md\n![Code](</photo (copy).png>)\n```",
+      "## Heading"
+    ].join("\n\n");
+    const raw = '![Second](</photo (copy).png> =42% "Legacy title")';
+    const markdown = `${before}\n\n${raw}\n\nFollowing text`;
+    const [first, second] = findMarkdownImages(markdown);
+
+    expect(second).toMatchObject({
+      start: markdown.indexOf(raw),
+      end: markdown.indexOf(raw) + raw.length,
+      url: first.url,
+      alt: "Second",
+      size: { unit: "%", value: 42 }
+    });
+    expect(detectMarkdownImagePlacement(markdown, first)).toBe("inline");
+    expect(detectMarkdownImagePlacement(markdown, second)).toBe("block");
+    expect(setMarkdownImagePlacement(markdown, 1, "inline")).toBe(
+      `${before}\n\n${raw} Following text`
+    );
   });
 
   it("moves a soft-wrapped image onto its own paragraph", () => {

@@ -30,9 +30,19 @@ describe("unlinked images", () => {
         ('uploads/album/large.jpg', 'Album'),
         ('uploads/post/large.jpg', 'Post'),
         ('uploads/markdown/large.jpg', 'Markdown'),
-        ('x', 'Ambiguous');
+        ('x', 'Ambiguous'),
+        ('uploads/summary/large.jpg', 'Summary'),
+        ('uploads/metadata/large.jpg', 'Metadata'),
+        ('uploads/description/large.jpg', 'Album description'),
+        ('uploads/settings/large.jpg', 'Settings');
+      UPDATE images SET s3_key_original = '/uploads/settings/original.jpg ' WHERE id = 9;
       INSERT INTO albums (title, slug) VALUES ('Trip', 'trip');
-      INSERT INTO posts (title, slug, markdown) VALUES ('Note', 'note', 'see https://cdn.example/uploads/markdown/large.jpg');
+      UPDATE albums SET description = 'see uploads/description/large.jpg' WHERE id = 1;
+      INSERT INTO posts (title, slug, markdown, summary, metadata) VALUES (
+        'Note', 'note', 'see https://cdn.example/uploads/markdown/large.jpg',
+        'see uploads/summary/large.jpg', '{"cover":"uploads/metadata/large.jpg"}'
+      );
+      INSERT INTO settings (key, value) VALUES ('custom', 'see uploads/settings/original.jpg');
       INSERT INTO album_images (album_id, image_id) VALUES (1, 2);
       INSERT INTO post_inline_images (post_id, image_id) VALUES (1, 3);
     `);
@@ -41,14 +51,47 @@ describe("unlinked images", () => {
     const listed = await getUnlinkedImages();
     expect(listed.map((row) => row.name)).toEqual(["Loose"]);
 
-    expect(deleteUnlinkedImage(2)).toBeNull();
+    for (const id of [2, 3, 4, 5, 6, 7, 8, 9]) {
+      expect(deleteUnlinkedImage(id)).toBeNull();
+    }
     expect(deleteUnlinkedImage(1)).toEqual(["uploads/loose/large.jpg"]);
+    expect(deleteUnlinkedImage(1)).toBeNull();
     expect(sqlite.prepare("SELECT name FROM images ORDER BY id").all()).toEqual([
       { name: "Album" },
       { name: "Post" },
       { name: "Markdown" },
-      { name: "Ambiguous" }
+      { name: "Ambiguous" },
+      { name: "Summary" },
+      { name: "Metadata" },
+      { name: "Album description" },
+      { name: "Settings" }
     ]);
     sqlite.close();
+  });
+
+  it("uses a fixed number of SQLite queries as the library grows", async () => {
+    const sqlite = await database();
+    const { getUnlinkedImages } = await import("./images");
+    const insert = sqlite.prepare("INSERT INTO images (s3_key, created_at) VALUES (?, ?)");
+    insert.run("uploads/first/large.jpg", "2024-01-01 01:00:00");
+
+    const prepare = vi.spyOn(sqlite, "prepare");
+    try {
+      expect(await getUnlinkedImages()).toHaveLength(1);
+      const initialQueryCount = prepare.mock.calls.length;
+      prepare.mockClear();
+
+      for (let id = 2; id <= 25; id++) {
+        insert.run(`uploads/${id}/large.jpg`, "2024-01-01 02:00:00");
+      }
+
+      const rows = await getUnlinkedImages();
+      expect(rows).toHaveLength(25);
+      expect(rows[rows.length - 1]?.id).toBe(1);
+      expect(prepare).toHaveBeenCalledTimes(initialQueryCount);
+    } finally {
+      prepare.mockRestore();
+      sqlite.close();
+    }
   });
 });
