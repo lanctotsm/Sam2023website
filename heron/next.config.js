@@ -101,6 +101,8 @@ const nextConfig = {
   // 50MB per cache. This is a ceiling, not memory reserved up front.
   // `next dev` ignores it.
   cacheMaxMemorySize: 16 * 1024 * 1024,
+  // Keeps settings from going back to old values after a restart or deploy.
+  cacheHandler: require.resolve("./lib/cache-handler.js"),
   // sharp needs its platform packages (@img/*) for native image processing;
   // compiled binaries are also required beyond what JS tracing usually picks up.
   serverExternalPackages: ["sharp", "ip3country"],
