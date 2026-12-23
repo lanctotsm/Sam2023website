@@ -36,6 +36,7 @@ type TrafficDashboardProps = {
   country: string | null;
   state: string | null;
   path: string | null;
+  visitorId: string | null;
   breakdown: TrafficBreakdown | null;
   series: TrafficDayRow[];
   countries: TrafficCountryRow[];
@@ -94,6 +95,7 @@ export default function TrafficDashboard({
   country,
   state,
   path,
+  visitorId,
   breakdown,
   series,
   countries,
@@ -164,6 +166,7 @@ export default function TrafficDashboard({
         country: next.country === undefined ? country : next.country,
         state: next.state === undefined ? state : next.state,
         path: next.path === undefined ? path : next.path,
+        visitor: visitorId,
         breakdown
       }),
       { scroll: false }

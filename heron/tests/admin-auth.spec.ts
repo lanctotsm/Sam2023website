@@ -117,4 +117,24 @@ test.describe("Admin authentication UI", () => {
             "https://db-ip.com"
         );
     });
+
+    test("selecting a visitor limits the whole traffic page to that visitor", async ({ page }) => {
+        const beacon = page.waitForResponse((response) => response.url().endsWith("/api/traffic"));
+        await page.goto("/resume");
+        await beacon;
+        await loginAsDevAdmin(page);
+        await page.goto("/admin/traffic");
+
+        const visitor = page.locator("tbody").getByRole("link", { name: /^Visitor / }).first();
+        const label = await visitor.innerText();
+        await visitor.click();
+        await expect(page).toHaveURL(/visitor=/);
+        await expect(page.getByRole("heading", { name: `${label} visits` })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Last 30 days" })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Today" })).toHaveCount(0);
+
+        await page.locator("tbody tr").first().getByRole("link").first().click();
+        await expect(page).toHaveURL(/visitor=.*visit=|visit=.*visitor=/);
+        await expect(page.getByRole("link", { name: `${label} ×` })).toBeVisible();
+    });
 });
