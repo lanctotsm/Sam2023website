@@ -4,15 +4,17 @@ import { getAuthUser } from "@/lib/api-utils";
 import { adminCardClass, adminNavLinkClass } from "@/lib/admin-ui";
 import { trafficBrowserName, trafficDeviceName } from "@/lib/traffic-client-labels";
 import { trafficCountryFlag, trafficCountryName } from "@/lib/traffic-geo";
+import { isTrafficIpHash, trafficIpLabel } from "@/lib/traffic";
 import { trafficStateName } from "@/lib/traffic-us-state-labels";
 import { trafficHref, type TrafficBreakdown } from "@/lib/traffic-links";
 import {
+  getTrafficPageView,
   getTrafficReport,
-  getTrafficVisit,
-  listTrafficVisits,
+  listTrafficPageViews,
+  type TrafficPageViewDetail,
+  type TrafficPageViewRow,
   type TrafficRange,
-  type TrafficReport,
-  type TrafficVisitRow
+  type TrafficReport
 } from "@/services/traffic";
 
 // @next-codemod-ignore Cache Components adoption: this segment temporarily allows blocking.
@@ -26,12 +28,13 @@ type TrafficSearch = {
   country?: string;
   state?: string;
   path?: string;
-  visit?: string;
+  ip?: string;
+  view?: string;
   breakdown?: string;
 };
 
 const trafficRanges: TrafficRange[] = [7, 30, 90];
-const visitLinkClass = "font-medium text-copper hover:text-chestnut dark:text-caramel-light";
+const pageViewLinkClass = "font-medium text-copper hover:text-chestnut dark:text-caramel-light";
 
 function parseBreakdown(country: string | null): TrafficBreakdown | null {
   if (country !== "US") {
@@ -47,7 +50,7 @@ function parseRange(value: string | undefined): TrafficRange {
   return 30;
 }
 
-function parseVisitId(value: string | undefined): number | null {
+function parseViewId(value: string | undefined): number | null {
   if (!value || !/^\d+$/.test(value)) {
     return null;
   }
@@ -55,17 +58,21 @@ function parseVisitId(value: string | undefined): number | null {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
-function visitorLabel(count: number): string {
-  return count === 1 ? "1 visitor" : `${count} visitors`;
+function parseIpHash(value: string | undefined): string | null {
+  return isTrafficIpHash(value) ? value : null;
 }
 
-function StatCard({ label, views, visitors }: { label: string; views: number; visitors: number | null }) {
+function uniqueIpLabel(count: number): string {
+  return count === 1 ? "1 unique IP" : `${count} unique IPs`;
+}
+
+function StatCard({ label, views, uniqueIps }: { label: string; views: number; uniqueIps: number | null }) {
   return (
     <div className="rounded-xl border border-desert-tan-dark bg-surface p-4 text-center shadow-[0_2px_8px_rgba(72,9,3,0.08)] dark:border-dark-muted dark:bg-dark-surface">
       <h3 className="mb-2 text-sm uppercase tracking-wide text-olive-dark dark:text-dark-muted">{label}</h3>
       <p className="mb-1 text-4xl font-bold text-chestnut dark:text-dark-text">{views}</p>
       <p className="m-0 text-sm text-olive dark:text-dark-muted">
-        {visitors == null ? "page views" : visitorLabel(visitors)}
+        {uniqueIps == null ? "page views" : uniqueIpLabel(uniqueIps)}
       </p>
     </div>
   );
@@ -83,6 +90,10 @@ function locationText(country: string, state: string | null): string {
   return countryLabel;
 }
 
+function utcDayFromIso(iso: string): string {
+  return iso.slice(0, 10);
+}
+
 function TrafficFilterLinks({ filters, filtered }: { filters: TrafficFilters; filtered: boolean }) {
   const chips: { key: string; label: string | null; clear: Partial<TrafficFilters> }[] = [
     { key: "day", label: filters.day, clear: { day: null } },
@@ -96,7 +107,8 @@ function TrafficFilterLinks({ filters, filtered }: { filters: TrafficFilters; fi
       label: filters.state ? trafficStateName(filters.state) : null,
       clear: { country: "US", state: null, breakdown: "state" }
     },
-    { key: "path", label: filters.path, clear: { path: null } }
+    { key: "path", label: filters.path, clear: { path: null } },
+    { key: "ip", label: filters.ip ? trafficIpLabel(filters.ip) : null, clear: { ip: null } }
   ];
 
   return (
@@ -130,7 +142,7 @@ function TrafficFilterLinks({ filters, filtered }: { filters: TrafficFilters; fi
 
 function TrafficStats({ report, showFilteredStats }: { report: TrafficReport; showFilteredStats: boolean }) {
   const stats = showFilteredStats
-    ? [{ label: report.day ?? `Last ${report.range} days`, views: report.views, visitors: report.visitors }]
+    ? [{ label: report.day ?? `Last ${report.range} days`, views: report.views, uniqueIps: report.uniqueIps }]
     : [
         { label: "Today", ...report.today },
         { label: "Last 7 days", ...report.last7 },
@@ -140,8 +152,8 @@ function TrafficStats({ report, showFilteredStats }: { report: TrafficReport; sh
 
   return (
     <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-4">
-      {stats.map(({ label, views, visitors }) => (
-        <StatCard key={label} label={label} views={views} visitors={visitors} />
+      {stats.map(({ label, views, uniqueIps }) => (
+        <StatCard key={label} label={label} views={views} uniqueIps={uniqueIps} />
       ))}
     </div>
   );
@@ -149,11 +161,11 @@ function TrafficStats({ report, showFilteredStats }: { report: TrafficReport; sh
 
 function TrafficDataNotices({ report }: { report: TrafficReport }) {
   const notices = [
-    report.countryDataMissing && "Country totals start with visits recorded after country tracking was added.",
+    report.countryDataMissing && "Country totals start with page views recorded after country tracking was added.",
     report.country === "US" && report.stateDataMissing &&
-      "U.S. state totals start with visits recorded after state tracking was added.",
+      "U.S. state totals start with page views recorded after state tracking was added.",
     report.browserDataMissing &&
-      "Browser totals start with visits recorded after browser tracking was added. Earlier visits appear as Unknown."
+      "Browser totals start with page views recorded after browser tracking was added. Earlier page views appear as Unknown."
   ];
 
   return notices.map((notice) => notice && (
@@ -161,45 +173,60 @@ function TrafficDataNotices({ report }: { report: TrafficReport }) {
   ));
 }
 
-function VisitStartedLink({ filters, visit }: { filters: TrafficFilters; visit: TrafficVisitRow }) {
+function PageViewTimeLink({ filters, pageView }: { filters: TrafficFilters; pageView: TrafficPageViewRow }) {
   return (
-    <Link href={`${trafficHref({ ...filters, visit: visit.id })}#visit`} className={visitLinkClass}>
-      <TrafficLocalTime iso={visit.startedAt} />
+    <Link href={`${trafficHref({ ...filters, view: pageView.id })}#view`} className={pageViewLinkClass}>
+      <TrafficLocalTime iso={pageView.viewedAt} />
     </Link>
   );
 }
 
-function VisitTable({
-  visits,
+function UniqueIpLink({ filters, pageView }: { filters: TrafficFilters; pageView: TrafficPageViewRow }) {
+  return (
+    <Link
+      href={trafficHref({
+        ...filters,
+        day: utcDayFromIso(pageView.viewedAt),
+        ip: pageView.ipHash
+      })}
+      className={pageViewLinkClass}
+    >
+      {trafficIpLabel(pageView.ipHash)}
+    </Link>
+  );
+}
+
+function PageViewTable({
+  pageViews,
   filters
 }: {
-  visits: TrafficVisitRow[];
+  pageViews: TrafficPageViewRow[];
   filters: TrafficFilters;
 }) {
-  if (visits.length === 0) {
+  if (pageViews.length === 0) {
     return <p className="mt-2 text-olive dark:text-dark-muted">No page views stored for this filter yet.</p>;
   }
 
   return (
     <>
       <div className="mt-3 grid gap-3 sm:hidden">
-        {visits.map((visit) => (
+        {pageViews.map((pageView) => (
           <div
-            key={visit.id}
+            key={pageView.id}
             className="rounded-lg border border-desert-tan-dark/70 p-3 dark:border-dark-muted/70"
           >
-            <VisitStartedLink filters={filters} visit={visit} />
+            <PageViewTimeLink filters={filters} pageView={pageView} />
             <p className="mt-1 text-sm text-chestnut-dark dark:text-dark-text">
-              {locationText(visit.country, visit.state)}
+              {locationText(pageView.country, pageView.state)}
             </p>
             <p className="mt-1 font-mono text-xs text-olive dark:text-dark-muted">
-              {visit.landingPath}
+              {pageView.path}
               {" · "}
-              {visit.pageCount === 1 ? "1 page" : `${visit.pageCount} pages`}
+              <UniqueIpLink filters={filters} pageView={pageView} />
               {" · "}
-              {trafficDeviceName(visit.device)}
+              {trafficDeviceName(pageView.device)}
               {" · "}
-              {trafficBrowserName(visit.browser)}
+              {trafficBrowserName(pageView.browser)}
             </p>
           </div>
         ))}
@@ -211,22 +238,24 @@ function VisitTable({
               <th className="py-2 pr-4 font-medium">Viewed</th>
               <th className="py-2 pr-4 font-medium">Location</th>
               <th className="py-2 pr-4 font-medium">Page</th>
-              <th className="py-2 pr-4 font-medium">Pages</th>
+              <th className="py-2 pr-4 font-medium">Unique IP</th>
               <th className="py-2 pr-4 font-medium">Device</th>
               <th className="py-2 font-medium">Browser</th>
             </tr>
           </thead>
           <tbody>
-            {visits.map((visit) => (
-              <tr key={visit.id} className="border-b border-desert-tan-dark/60 dark:border-dark-muted/60">
+            {pageViews.map((pageView) => (
+              <tr key={pageView.id} className="border-b border-desert-tan-dark/60 dark:border-dark-muted/60">
                 <td className="py-2 pr-4">
-                  <VisitStartedLink filters={filters} visit={visit} />
+                  <PageViewTimeLink filters={filters} pageView={pageView} />
                 </td>
-                <td className="py-2 pr-4">{locationText(visit.country, visit.state)}</td>
-                <td className="py-2 pr-4 font-mono text-xs sm:text-sm">{visit.landingPath}</td>
-                <td className="py-2 pr-4">{visit.pageCount}</td>
-                <td className="py-2 pr-4">{trafficDeviceName(visit.device)}</td>
-                <td className="py-2">{trafficBrowserName(visit.browser)}</td>
+                <td className="py-2 pr-4">{locationText(pageView.country, pageView.state)}</td>
+                <td className="py-2 pr-4 font-mono text-xs sm:text-sm">{pageView.path}</td>
+                <td className="py-2 pr-4">
+                  <UniqueIpLink filters={filters} pageView={pageView} />
+                </td>
+                <td className="py-2 pr-4">{trafficDeviceName(pageView.device)}</td>
+                <td className="py-2">{trafficBrowserName(pageView.browser)}</td>
               </tr>
             ))}
           </tbody>
@@ -236,32 +265,34 @@ function VisitTable({
   );
 }
 
-function RecentVisits({ filters, visitId }: { filters: TrafficFilters; visitId: number | null }) {
-  const { range, day, country, state, path, breakdown } = filters;
-  if (breakdown === "state" && !state && visitId === null) return null;
+function RecentPageViews({ filters, viewId }: { filters: TrafficFilters; viewId: number | null }) {
+  const { range, day, country, state, path, ip, breakdown } = filters;
+  if (breakdown === "state" && !state && viewId === null && !ip) return null;
 
-  const visits = listTrafficVisits({
+  const pageViews = listTrafficPageViews({
     range,
     day: day ?? undefined,
     country: country ?? undefined,
     state: state ?? undefined,
-    path: path ?? undefined
+    path: path ?? undefined,
+    ip: ip ?? undefined
   });
 
   return (
     <section className={`${adminCardClass} min-w-0`}>
       <h3 className="mt-0 text-chestnut dark:text-dark-text">Recent page views</h3>
       <p className="mt-1 text-sm text-olive dark:text-dark-muted">
-        Open a row to see the stored page, location, device, and referrer. The latest 40 matching page views are listed.
+        Open a row to see that unique IP&apos;s pages for the same UTC day. Click a unique IP to filter the dashboard.
+        The latest 40 matching page views are listed.
       </p>
-      <VisitTable visits={visits} filters={filters} />
+      <PageViewTable pageViews={pageViews} filters={filters} />
     </section>
   );
 }
 
-function SelectedVisit({ id }: { id: number }) {
-  const visit = getTrafficVisit(id);
-  if (!visit) {
+function SelectedPageView({ id }: { id: number }) {
+  const pageView = getTrafficPageView(id);
+  if (!pageView) {
     return (
       <section className={`${adminCardClass} min-w-0`}>
         <h3 className="mt-0 text-chestnut dark:text-dark-text">Page view</h3>
@@ -270,34 +301,37 @@ function SelectedVisit({ id }: { id: number }) {
     );
   }
 
+  return <PageViewDetail pageView={pageView} />;
+}
+
+function PageViewDetail({ pageView }: { pageView: TrafficPageViewDetail }) {
+  const sequence = pageView.pages.length > 1;
   return (
-    <section id="visit" className={`${adminCardClass} min-w-0 scroll-mt-24`}>
-      <h3 className="mt-0 text-chestnut dark:text-dark-text">Page view {visit.id}</h3>
+    <section id="view" className={`${adminCardClass} min-w-0 scroll-mt-24`}>
+      <h3 className="mt-0 text-chestnut dark:text-dark-text">Page view {pageView.id}</h3>
       <p className="mt-2 break-words text-sm text-chestnut-dark dark:text-dark-text">
-        {locationText(visit.country, visit.state)}
+        {locationText(pageView.country, pageView.state)}
         {" · "}
-        {trafficDeviceName(visit.device)}
+        {trafficDeviceName(pageView.device)}
         {" · "}
-        {trafficBrowserName(visit.browser)}
-        {visit.referrerHost ? ` · from ${visit.referrerHost}` : ""}
+        {trafficBrowserName(pageView.browser)}
+        {pageView.referrerHost ? ` · from ${pageView.referrerHost}` : ""}
+        {" · "}
+        {trafficIpLabel(pageView.ipHash)}
       </p>
       <p className="mt-1 break-words text-sm text-olive dark:text-dark-muted">
-        Viewed <TrafficLocalTime iso={visit.startedAt} />
-        {visit.pageCount > 1 ? (
-          <>
-            {" · "}
-            last page <TrafficLocalTime iso={visit.lastSeenAt} />
-          </>
-        ) : null}
+        Viewed <TrafficLocalTime iso={pageView.viewedAt} />
+        {sequence ? ` · ${pageView.pages.length} pages from this unique IP that UTC day` : ""}
       </p>
       <ol className="mt-3 grid gap-2 pl-5">
-        {visit.pages.map((page, index) => (
+        {pageView.pages.map((page, index) => (
           <li key={page.id} className="text-sm text-chestnut-dark dark:text-dark-text">
             <span className="font-mono">{page.path}</span>
             <span className="text-olive dark:text-dark-muted">
               {" · "}
               <TrafficLocalTime iso={page.viewedAt} />
-              {index === 0 && visit.pageCount > 1 ? " · landing" : ""}
+              {index === 0 && sequence ? " · first" : ""}
+              {page.id === pageView.id ? " · selected" : ""}
             </span>
           </li>
         ))}
@@ -316,13 +350,14 @@ export default async function AdminTrafficPage({
 
   const params = await searchParams;
   const range = parseRange(params.range);
-  const visitId = parseVisitId(params.visit);
+  const viewId = parseViewId(params.view);
   const report = getTrafficReport({
     range,
     day: params.day,
     country: params.country,
     state: params.state,
-    path: params.path
+    path: params.path,
+    ip: parseIpHash(params.ip) ?? undefined
   });
   const breakdown = parseBreakdown(report.country);
   const filters: TrafficFilters = {
@@ -331,21 +366,23 @@ export default async function AdminTrafficPage({
     country: report.country,
     state: report.state,
     path: report.path,
+    ip: report.ip,
     breakdown
   };
-  const hasReportFilters = [filters.day, filters.country, filters.state, filters.path].some(Boolean);
+  const hasReportFilters = [filters.day, filters.country, filters.state, filters.path, filters.ip].some(Boolean);
 
   return (
     <div className="grid min-w-0 gap-4">
       <section className={`${adminCardClass} min-w-0`}>
         <h2 className="m-0 text-chestnut dark:text-dark-text">Traffic</h2>
         <p className="mt-2 text-chestnut-dark dark:text-dark-muted">
-          First-party page views for the public site. Daily visitor counts use a hash that lasts one UTC day.
+          First-party page views for the public site. Daily unique IP counts use an HMAC-SHA3-512 hash that lasts one UTC day.
+          Same-day page views from the same address share that hash, so the sequence can be opened from a page view.
           Each page view keeps the country, U.S. state, device type, browser family, and external referrer host.
           Addresses and full browser strings are not stored. No visitor cookie is set.
           Page-view detail and daily totals older than {report.retentionDays} days are deleted automatically.
         </p>
-        <TrafficFilterLinks filters={filters} filtered={hasReportFilters || visitId !== null} />
+        <TrafficFilterLinks filters={filters} filtered={hasReportFilters || viewId !== null} />
       </section>
 
       <TrafficStats report={report} showFilteredStats={hasReportFilters} />
@@ -360,11 +397,11 @@ export default async function AdminTrafficPage({
         browsers={report.browsers}
         referrers={report.referrers}
         paths={report.paths}
-        showVisitors={report.visitors != null}
+        showUniqueIps={report.uniqueIps != null}
       />
 
-      {visitId !== null && <SelectedVisit id={visitId} />}
-      <RecentVisits filters={filters} visitId={visitId} />
+      {viewId !== null && <SelectedPageView id={viewId} />}
+      <RecentPageViews filters={filters} viewId={viewId} />
 
       <p className="m-0 text-sm text-olive dark:text-dark-muted">
         Samuel Lanctot uses the IP2Location LITE database for{" "}

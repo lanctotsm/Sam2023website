@@ -101,15 +101,24 @@ describe("migrateIfNeeded", () => {
     expect(tables).toEqual([{ name: "traffic_state_paths_daily" }, { name: "traffic_states_daily" }]);
   });
 
-  it("adds a browser column to traffic visits", () => {
+  it("rebuilds traffic storage around unique IP hashes", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "heron-migrate-"));
     tempDirs.push(dir);
     const sqlite = new Database(path.join(dir, "cms.db"), { timeout: 8000 });
     migrateIfNeeded(sqlite);
 
-    const columns = sqlite.prepare("PRAGMA table_info(traffic_visits)").all() as Array<{ name: string }>;
+    const tables = sqlite
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('traffic_visits', 'traffic_visitors', 'traffic_ip_hashes', 'traffic_page_views') ORDER BY name"
+      )
+      .all();
+    const columns = sqlite.prepare("PRAGMA table_info(traffic_page_views)").all() as Array<{ name: string }>;
+    const daily = sqlite.prepare("PRAGMA table_info(traffic_daily)").all() as Array<{ name: string }>;
     sqlite.close();
 
-    expect(columns.some((column) => column.name === "browser")).toBe(true);
+    expect(tables).toEqual([{ name: "traffic_ip_hashes" }, { name: "traffic_page_views" }]);
+    expect(columns.some((column) => column.name === "ip_hash")).toBe(true);
+    expect(columns.some((column) => column.name === "visit_id")).toBe(false);
+    expect(daily.some((column) => column.name === "unique_ips")).toBe(true);
   });
 });

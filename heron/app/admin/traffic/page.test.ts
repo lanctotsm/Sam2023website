@@ -2,19 +2,19 @@ import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  getTrafficPageView,
   getTrafficReport,
-  getTrafficVisit,
-  listTrafficVisits,
-  type TrafficReport,
-  type TrafficVisitDetail
+  listTrafficPageViews,
+  type TrafficPageViewDetail,
+  type TrafficReport
 } from "@/services/traffic";
 import AdminTrafficPage from "./page";
 
 vi.mock("@/lib/api-utils", () => ({ getAuthUser: async () => ({ id: "admin" }) }));
 vi.mock("@/services/traffic", () => ({
   getTrafficReport: vi.fn(),
-  getTrafficVisit: vi.fn(),
-  listTrafficVisits: vi.fn()
+  getTrafficPageView: vi.fn(),
+  listTrafficPageViews: vi.fn()
 }));
 vi.mock("@/components/admin/TrafficDashboard", () => ({
   default: () => null,
@@ -22,13 +22,15 @@ vi.mock("@/components/admin/TrafficDashboard", () => ({
 }));
 
 const day = "2026-12-22";
-const totals = { views: 1, visitors: 1 };
+const ipHash = "a".repeat(128);
+const totals = { views: 1, uniqueIps: 1 };
 const report: TrafficReport = {
   range: 30,
   day: null,
   country: null,
   state: null,
   path: null,
+  ip: null,
   ...totals,
   today: { day, ...totals },
   last7: totals,
@@ -41,26 +43,34 @@ const report: TrafficReport = {
   states: [],
   devices: [],
   browsers: [],
-  referrers: { rows: [], totalVisits: 1, referredVisits: 0 },
+  referrers: { rows: [], totalViews: 1, referredViews: 0 },
   retentionDays: 90,
   countryDataMissing: false,
   stateDataMissing: false,
   browserDataMissing: false
 };
 
-const visit: TrafficVisitDetail = {
+const pageView: TrafficPageViewDetail = {
   id: 15,
-  visitorId: "12345678-1234-4234-8234-123456789abc",
+  ipHash,
   country: "US",
   state: "VA",
-  startedAt: `${day}T08:00:00.000Z`,
-  lastSeenAt: `${day}T08:00:00.000Z`,
-  landingPath: "/posts",
+  viewedAt: `${day}T08:00:00.000Z`,
+  path: "/posts",
   referrerHost: null,
   device: "desktop",
   browser: "chrome",
-  pageCount: 1,
-  pages: [{ id: 1, viewedAt: `${day}T08:00:00.000Z`, path: "/posts", country: "US", state: "VA" }]
+  pages: [{
+    id: 15,
+    viewedAt: `${day}T08:00:00.000Z`,
+    ipHash,
+    path: "/posts",
+    country: "US",
+    state: "VA",
+    device: "desktop",
+    browser: "chrome",
+    referrerHost: null
+  }]
 };
 
 async function render(params: Awaited<ComponentProps<typeof AdminTrafficPage>["searchParams"]> = {}) {
@@ -78,8 +88,8 @@ function links(html: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getTrafficReport).mockReturnValue(report);
-  vi.mocked(getTrafficVisit).mockReturnValue(null);
-  vi.mocked(listTrafficVisits).mockReturnValue([]);
+  vi.mocked(getTrafficPageView).mockReturnValue(null);
+  vi.mocked(listTrafficPageViews).mockReturnValue([]);
 });
 
 describe("admin traffic page", () => {
@@ -87,27 +97,29 @@ describe("admin traffic page", () => {
     const html = await render();
     expect(getTrafficReport).toHaveBeenCalledWith(expect.objectContaining({ range: 30 }));
     expect(html).toContain("Recent page views");
+    expect(html).toContain("1 unique IP");
     expect(html).not.toContain("Clear filters");
     expect(html).not.toContain("By individual visitor");
-    expect(listTrafficVisits).toHaveBeenCalledOnce();
+    expect(listTrafficPageViews).toHaveBeenCalledOnce();
   });
 
   it("does not query recent page views for the default U.S. state overview", async () => {
     vi.mocked(getTrafficReport).mockReturnValue({ ...report, country: "US" });
     const html = await render({ country: "us", breakdown: "anything" });
     expect(html).not.toContain("Recent page views");
-    expect(listTrafficVisits).not.toHaveBeenCalled();
+    expect(listTrafficPageViews).not.toHaveBeenCalled();
     expect(html).not.toContain("By individual visitor");
   });
 
   it.each([
     ["state filter", { state: "VA" }, { state: "VA" }],
-    ["page view detail", { visit: "15" }, {}]
+    ["page view detail", { view: "15" }, {}],
+    ["unique IP filter", { ip: ipHash }, { ip: ipHash }]
   ])("queries recent page views when the U.S. overview has a %s", async (_label, params, filters) => {
     vi.mocked(getTrafficReport).mockReturnValue({ ...report, country: "US", ...filters });
     const html = await render({ country: "US", ...params });
     expect(html).toContain("No page views stored for this filter yet.");
-    expect(listTrafficVisits).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    expect(listTrafficPageViews).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       range: 30, country: "US", ...filters
     }));
   });
@@ -116,12 +128,12 @@ describe("admin traffic page", () => {
     { filter: "day", query: { day }, normalized: { day }, label: day },
     { filter: "country", query: { country: "US" }, normalized: { country: "US" } },
     { filter: "state", query: { state: "VA" }, normalized: { country: "US", state: "VA" } },
-    { filter: "path", query: { path: "/posts" }, normalized: { path: "/posts", visitors: null } }
+    { filter: "path", query: { path: "/posts" }, normalized: { path: "/posts", uniqueIps: null } }
   ])("keeps the $filter summary when opening a page view", async ({ query, normalized, label = "Last 30 days" }) => {
     vi.mocked(getTrafficReport).mockReturnValue({ ...report, views: 3, ...normalized });
-    vi.mocked(getTrafficVisit).mockReturnValue(visit);
+    vi.mocked(getTrafficPageView).mockReturnValue(pageView);
 
-    const html = await render({ ...query, visit: "15" });
+    const html = await render({ ...query, view: "15" });
 
     expect(html).toContain(">Page view 15</h3>");
     expect(html).toContain(`>${label}</h3>`);
@@ -131,8 +143,8 @@ describe("admin traffic page", () => {
   });
 
   it("keeps sitewide summary cards and Clear filters when only a page view is open", async () => {
-    vi.mocked(getTrafficVisit).mockReturnValue(visit);
-    const html = await render({ visit: "15" });
+    vi.mocked(getTrafficPageView).mockReturnValue(pageView);
+    const html = await render({ view: "15" });
     expect(html).toContain(">Page view 15</h3>");
     expect(html).toContain(">Today</h3>");
     expect(html).toContain(">Last 90 days</h3>");
@@ -140,43 +152,41 @@ describe("admin traffic page", () => {
   });
 
   it("explains when a selected page view is no longer stored", async () => {
-    const html = await render({ visit: "15" });
+    const html = await render({ view: "15" });
     expect(html).toContain("That page view is no longer stored.");
-    expect(html).not.toContain('id="visit"');
-    expect(getTrafficVisit).toHaveBeenCalledExactlyOnceWith(15);
+    expect(html).not.toContain('id="view"');
+    expect(getTrafficPageView).toHaveBeenCalledExactlyOnceWith(15);
   });
 
   it("limits the missing state data notice to U.S. reports", async () => {
     const missingData = { countryDataMissing: true, stateDataMissing: true, browserDataMissing: true };
     vi.mocked(getTrafficReport).mockReturnValue({ ...report, ...missingData });
     const overview = await render();
-    expect(overview).toContain("Country totals start with visits recorded after country tracking was added.");
-    expect(overview).toContain("Earlier visits appear as Unknown.");
+    expect(overview).toContain("Country totals start with page views recorded after country tracking was added.");
+    expect(overview).toContain("Earlier page views appear as Unknown.");
     expect(overview).not.toContain("U.S. state totals start");
 
     vi.mocked(getTrafficReport).mockReturnValue({ ...report, ...missingData, country: "US" });
     const usReport = await render({ country: "US" });
-    expect(usReport).toContain("U.S. state totals start with visits recorded after state tracking was added.");
+    expect(usReport).toContain("U.S. state totals start with page views recorded after state tracking was added.");
   });
 
   it("uses normalized filters but clears the intended fields for each navigation link", async () => {
     const path = "/posts/example";
     vi.mocked(getTrafficReport).mockReturnValue({ ...report, range: 7, day, country: "US", state: "VA", path });
-    vi.mocked(listTrafficVisits).mockReturnValue([{
+    vi.mocked(listTrafficPageViews).mockReturnValue([{
       id: 21,
-      visitorId: visit.visitorId,
+      ipHash,
       country: "US",
       state: "VA",
-      startedAt: `${day}T08:00:00.000Z`,
-      lastSeenAt: `${day}T08:00:00.000Z`,
-      landingPath: path,
+      viewedAt: `${day}T08:00:00.000Z`,
+      path,
       referrerHost: null,
       device: "desktop",
-      browser: "chrome",
-      pageCount: 1
+      browser: "chrome"
     }]);
 
-    const html = await render({ range: "7", country: "us", state: "va", day, path, visit: "15" });
+    const html = await render({ range: "7", country: "us", state: "va", day, path, view: "15" });
     const currentLinks = links(html);
     const pathParam = "path=%2Fposts%2Fexample";
     const dayParam = `day=${day}`;
@@ -189,11 +199,28 @@ describe("admin traffic page", () => {
       { text: "Virginia ×", href: `/admin/traffic?range=7&${dayParam}&country=US&${pathParam}`, current: false },
       { text: `${path} ×`, href: `/admin/traffic?range=7&${dayParam}&country=US&state=VA`, current: false }
     ]));
-    const visitHref = `/admin/traffic?range=7&${dayParam}&country=US&state=VA&${pathParam}&visit=21#visit`;
-    expect(html.match(/href="[^"]*#visit"/g)?.map((href) => href.replaceAll("&amp;", "&"))).toEqual([
-      `href="${visitHref}"`, `href="${visitHref}"`
+    const viewHref = `/admin/traffic?range=7&${dayParam}&country=US&state=VA&${pathParam}&view=21#view`;
+    expect(html.match(/href="[^"]*#view"/g)?.map((href) => href.replaceAll("&amp;", "&"))).toEqual([
+      `href="${viewHref}"`, `href="${viewHref}"`
     ]);
+    expect(html).toContain(`IP ${ipHash.slice(0, 8)}`);
     expect(html).not.toContain("visitor=");
-    expect(getTrafficVisit).toHaveBeenCalledExactlyOnceWith(15);
+    expect(getTrafficPageView).toHaveBeenCalledExactlyOnceWith(15);
+  });
+
+  it("shows the same-day sequence for a unique IP", async () => {
+    vi.mocked(getTrafficPageView).mockReturnValue({
+      ...pageView,
+      pages: [
+        { ...pageView.pages[0]!, id: 14, path: "/", viewedAt: `${day}T07:50:00.000Z` },
+        pageView.pages[0]!
+      ]
+    });
+    const html = await render({ view: "15" });
+    expect(html).toContain("2 pages from this unique IP that UTC day");
+    expect(html).toContain(">/</span>");
+    expect(html).toContain(">/posts</span>");
+    expect(html).toContain("· first");
+    expect(html).toContain("· selected");
   });
 });

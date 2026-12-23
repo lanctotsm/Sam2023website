@@ -1,7 +1,9 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
-  hashTrafficVisitor,
+  hashTrafficIp,
+  isTrafficIpHash,
+  trafficIpLabel,
   isBotUserAgent,
   normalizeReferrerHost,
   normalizeTrafficPath,
@@ -52,21 +54,24 @@ describe("traffic helpers", () => {
     expect(isBotUserAgent(null)).toBe(false);
   });
 
-  it("hashes a visitor without echoing the address", () => {
-    const hash = hashTrafficVisitor("2026-12-21", "203.0.113.10", "Mozilla/5.0", "secret");
+  it("hashes an IP without echoing the address", () => {
+    const hash = hashTrafficIp("2026-12-21", "203.0.113.10", "secret");
     expect(hash).toHaveLength(128);
     expect(hash).toMatch(/^[0-9a-f]{128}$/);
     expect(hash).not.toContain("203.0.113.10");
-    expect(hashTrafficVisitor("2026-12-21", "203.0.113.10", "Mozilla/5.0", "secret")).toBe(hash);
-    expect(hashTrafficVisitor("2026-12-22", "203.0.113.10", "Mozilla/5.0", "secret")).not.toBe(hash);
+    expect(hashTrafficIp("2026-12-21", "203.0.113.10", "secret")).toBe(hash);
+    expect(hashTrafficIp("2026-12-22", "203.0.113.10", "secret")).not.toBe(hash);
+    expect(isTrafficIpHash(hash)).toBe(true);
+    expect(isTrafficIpHash("not-a-hash")).toBe(false);
+    expect(trafficIpLabel(hash)).toBe(`IP ${hash.slice(0, 8)}`);
     expect(hash).toBe(
       createHmac("sha3-512", "secret")
-        .update("2026-12-21|203.0.113.10|Mozilla/5.0")
+        .update("2026-12-21|203.0.113.10")
         .digest("hex")
     );
   });
 
-  it("keeps a safe path on a visit even when daily totals bucket it", () => {
+  it("keeps a safe path on a page view even when daily totals bucket it", () => {
     expect(normalizeVisitPath("/secret")).toBe("/secret");
     expect(normalizeVisitPath("/posts/hello-world?ref=nav")).toBe("/posts/hello-world");
     expect(normalizeVisitPath("/posts/Release_Notes")).toBe("/posts/Release_Notes");

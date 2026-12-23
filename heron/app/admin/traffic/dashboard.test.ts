@@ -26,9 +26,9 @@ vi.mock("recharts", () => ({
 
 const day = "2026-12-22";
 const filters: TrafficFilters = {
-  range: 7, day, country: null, state: null, path: null, breakdown: null
+  range: 7, day, country: null, state: null, path: null, ip: null, breakdown: null
 };
-const totals = { views: 2, visitors: 1 };
+const totals = { views: 2, uniqueIps: 1 };
 const data: Omit<ComponentProps<typeof TrafficDashboard>, "filters"> = {
   series: [],
   countries: [{ country: "US", ...totals }],
@@ -36,8 +36,8 @@ const data: Omit<ComponentProps<typeof TrafficDashboard>, "filters"> = {
   paths: Array.from({ length: 7 }, (_, index) => ({ path: `/posts/${index}`, views: 2 })),
   devices: [{ device: "mobile", ...totals }],
   browsers: [{ browser: "chrome", ...totals }],
-  referrers: { rows: [{ host: "example.com", visits: 1, visitors: 1 }], totalVisits: 2, referredVisits: 1 },
-  showVisitors: true
+  referrers: { rows: [{ host: "example.com", views: 1, uniqueIps: 1 }], totalViews: 2, referredViews: 1 },
+  showUniqueIps: true
 };
 
 function render(overrides: Partial<TrafficFilters> = {}, rows = data) {
@@ -63,7 +63,7 @@ describe("traffic dashboard breakdowns", () => {
       ["views", "Views", "pointer", "#480903"],
       ["views", "Views", undefined, "#ce793a"],
       ["views", "Views", undefined, "#480903"],
-      ["visits", "Visits", undefined, "#ce793a"]
+      ["views", "Views", undefined, "#ce793a"]
     ]);
     expect(barChart.mock.calls.map(([{ onClick }]) => typeof onClick)).toEqual([
       "function", "function", "undefined", "undefined", "undefined"
@@ -97,7 +97,7 @@ describe("traffic dashboard breakdowns", () => {
   });
 
   it("renders the referrer empty message without the populated summary", () => {
-    const html = render({}, { ...data, referrers: { rows: [], totalVisits: 1, referredVisits: 0 } });
+    const html = render({}, { ...data, referrers: { rows: [], totalViews: 1, referredViews: 0 } });
     expect(html).toContain("No page views from other sites for this filter yet.");
     expect(html).not.toContain("Page views without a referrer are not charted.");
   });

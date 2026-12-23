@@ -8,7 +8,8 @@ export type TrafficLinkQuery = {
   country?: string | null;
   state?: string | null;
   path?: string | null;
-  visit?: number | null;
+  ip?: string | null;
+  view?: number | null;
   breakdown?: TrafficBreakdown | null;
 };
 
@@ -29,8 +30,11 @@ export function trafficHref(query: TrafficLinkQuery): string {
   if (query.path) {
     params.set("path", query.path);
   }
-  if (query.visit) {
-    params.set("visit", String(query.visit));
+  if (query.ip) {
+    params.set("ip", query.ip);
+  }
+  if (query.view) {
+    params.set("view", String(query.view));
   }
   const encoded = params.toString();
   return encoded ? `/admin/traffic?${encoded}` : "/admin/traffic";
