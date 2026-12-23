@@ -41,11 +41,14 @@ export function parseShortcodes(
         ...options?.components
     };
 
+    // Rewrite the whole post first so image indices stay stable across shortcodes.
+    const renderedMarkdown = rewriteMarkdownImagesForRender(markdown);
+
     // Reset regex state (regex is module-level, must reset before each use)
     SHORTCODE_REGEX.lastIndex = 0;
 
-    while ((match = SHORTCODE_REGEX.exec(markdown)) !== null) {
-        const textBefore = markdown.slice(lastIndex, match.index);
+    while ((match = SHORTCODE_REGEX.exec(renderedMarkdown)) !== null) {
+        const textBefore = renderedMarkdown.slice(lastIndex, match.index);
         if (textBefore.trim()) {
             parts.push(
                 <ReactMarkdown
@@ -53,7 +56,7 @@ export function parseShortcodes(
                     remarkPlugins={[remarkGfm, remarkPostImageLayout]}
                     components={components}
                 >
-                    {rewriteMarkdownImagesForRender(textBefore)}
+                    {textBefore}
                 </ReactMarkdown>
             );
         }
@@ -65,7 +68,7 @@ export function parseShortcodes(
         lastIndex = match.index + match[0].length;
     }
 
-    const textAfter = markdown.slice(lastIndex);
+    const textAfter = renderedMarkdown.slice(lastIndex);
     if (textAfter.trim()) {
         parts.push(
             <ReactMarkdown
@@ -73,7 +76,7 @@ export function parseShortcodes(
                 remarkPlugins={[remarkGfm, remarkPostImageLayout]}
                 components={components}
             >
-                {rewriteMarkdownImagesForRender(textAfter)}
+                {textAfter}
             </ReactMarkdown>
         );
     }

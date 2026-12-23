@@ -45,8 +45,6 @@ export const IMAGE_SIZE_PRESETS: {
 // ![alt](url =400)
 // ![alt](url =50%)
 // ![alt](url =400 "title")
-const MARKDOWN_IMAGE_RE =
-  /!\[([^\]]*)\]\(\s*<?([^\s>]+)>?(?:\s+=(\d+(?:\.\d+)?)(%?))?(?:\s+"([^"]*)")?\s*\)/g;
 
 export function clampImageDisplaySize(size: ImageDisplaySize): ImageDisplaySize | null {
   if (!Number.isFinite(size.value)) return null;
@@ -81,7 +79,7 @@ export function sizesEqual(a: ImageDisplaySize | null, b: ImageDisplaySize | nul
 }
 
 export function escapeMarkdownAlt(alt: string): string {
-  return alt.replace(/[[\]]/g, "").replace(/\s+/g, " ").trim() || "Image";
+  return alt.replace(/[[\]]/g, "").replace(/\s+/g, " ").trim();
 }
 
 export function formatMarkdownImage(image: {
@@ -98,26 +96,200 @@ export function formatMarkdownImage(image: {
   return `![${alt}](${image.url}${sizePart}${titlePart})`;
 }
 
+type TextRange = { start: number; end: number };
+
+function isEscaped(markdown: string, index: number): boolean {
+  let slashes = 0;
+  for (let cursor = index - 1; cursor >= 0 && markdown[cursor] === "\\"; cursor -= 1) {
+    slashes += 1;
+  }
+  return slashes % 2 === 1;
+}
+
+function collectProtectedRanges(markdown: string): TextRange[] {
+  const ranges: TextRange[] = [];
+  const lines = markdown.split("\n");
+  let offset = 0;
+  let fence: { marker: string; length: number; start: number } | null = null;
+
+  for (const line of lines) {
+    const lineStart = offset;
+    const lineEnd = offset + line.length;
+    const fenceMatch = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+    if (fence) {
+      const closing = line.match(/^ {0,3}(`{3,}|~{3,})\s*$/);
+      if (
+        closing &&
+        closing[1][0] === fence.marker &&
+        closing[1].length >= fence.length
+      ) {
+        ranges.push({ start: fence.start, end: lineEnd });
+        fence = null;
+      }
+    } else if (fenceMatch && !fenceMatch[2].includes(fenceMatch[1][0])) {
+      fence = {
+        marker: fenceMatch[1][0],
+        length: fenceMatch[1].length,
+        start: lineStart
+      };
+    }
+    offset = lineEnd + 1;
+  }
+  if (fence) ranges.push({ start: fence.start, end: markdown.length });
+
+  let cursor = 0;
+  while (cursor < markdown.length) {
+    if (ranges.some((range) => cursor >= range.start && cursor < range.end)) {
+      cursor += 1;
+      continue;
+    }
+    if (markdown[cursor] !== "`" || isEscaped(markdown, cursor)) {
+      cursor += 1;
+      continue;
+    }
+    let ticks = 0;
+    while (markdown[cursor + ticks] === "`") ticks += 1;
+    let close = cursor + ticks;
+    let found = -1;
+    while (close < markdown.length) {
+      if (ranges.some((range) => close >= range.start && close < range.end)) {
+        close += 1;
+        continue;
+      }
+      if (markdown[close] !== "`") {
+        close += 1;
+        continue;
+      }
+      let closeTicks = 0;
+      while (markdown[close + closeTicks] === "`") closeTicks += 1;
+      if (closeTicks === ticks) {
+        found = close + closeTicks;
+        break;
+      }
+      close += closeTicks;
+    }
+    if (found === -1) {
+      cursor += ticks;
+      continue;
+    }
+    ranges.push({ start: cursor, end: found });
+    cursor = found;
+  }
+
+  return ranges;
+}
+
+function isProtected(index: number, ranges: TextRange[]): boolean {
+  return ranges.some((range) => index >= range.start && index < range.end);
+}
+
+function skipSpaces(markdown: string, index: number): number {
+  let cursor = index;
+  while (cursor < markdown.length && (markdown[cursor] === " " || markdown[cursor] === "\t")) {
+    cursor += 1;
+  }
+  return cursor;
+}
+
+function parseImageAt(markdown: string, start: number): MarkdownImageMatch | null {
+  if (!markdown.startsWith("![", start)) return null;
+
+  let cursor = start + 2;
+  let alt = "";
+  while (cursor < markdown.length && markdown[cursor] !== "]") {
+    if (markdown[cursor] === "\n") return null;
+    alt += markdown[cursor];
+    cursor += 1;
+  }
+  if (markdown[cursor] !== "]" || markdown[cursor + 1] !== "(") return null;
+  cursor = skipSpaces(markdown, cursor + 2);
+
+  let url = "";
+  if (markdown[cursor] === "<") {
+    cursor += 1;
+    while (cursor < markdown.length && markdown[cursor] !== ">") {
+      if (markdown[cursor] === "\n") return null;
+      url += markdown[cursor];
+      cursor += 1;
+    }
+    if (markdown[cursor] !== ">") return null;
+    cursor += 1;
+  } else {
+    let depth = 0;
+    while (cursor < markdown.length) {
+      const char = markdown[cursor];
+      if (char === "\n" || char === " " || char === "\t") break;
+      if (char === "(") {
+        depth += 1;
+        url += char;
+        cursor += 1;
+        continue;
+      }
+      if (char === ")") {
+        if (depth === 0) break;
+        depth -= 1;
+        url += char;
+        cursor += 1;
+        continue;
+      }
+      url += char;
+      cursor += 1;
+    }
+  }
+  if (!url) return null;
+
+  cursor = skipSpaces(markdown, cursor);
+  let size: ImageDisplaySize | null = null;
+  if (markdown[cursor] === "=") {
+    const sizeMatch = markdown.slice(cursor).match(/^=(\d+(?:\.\d+)?)(%?)/);
+    if (!sizeMatch) return null;
+    size = clampImageDisplaySize({
+      unit: sizeMatch[2] === "%" ? "%" : "px",
+      value: Number(sizeMatch[1])
+    });
+    cursor += sizeMatch[0].length;
+    cursor = skipSpaces(markdown, cursor);
+  }
+
+  let title: string | null = null;
+  if (markdown[cursor] === "\"") {
+    const titleEnd = markdown.indexOf("\"", cursor + 1);
+    if (titleEnd === -1) return null;
+    title = markdown.slice(cursor + 1, titleEnd);
+    cursor = skipSpaces(markdown, titleEnd + 1);
+  }
+
+  if (markdown[cursor] !== ")") return null;
+  const end = cursor + 1;
+  return {
+    start,
+    end,
+    raw: markdown.slice(start, end),
+    alt,
+    url,
+    title,
+    size
+  };
+}
+
 export function findMarkdownImages(markdown: string): MarkdownImageMatch[] {
   const matches: MarkdownImageMatch[] = [];
-  MARKDOWN_IMAGE_RE.lastIndex = 0;
-  let match: RegExpExecArray | null;
-  while ((match = MARKDOWN_IMAGE_RE.exec(markdown)) !== null) {
-    const size = match[3]
-      ? clampImageDisplaySize({
-          unit: match[4] === "%" ? "%" : "px",
-          value: Number(match[3])
-        })
-      : null;
-    matches.push({
-      start: match.index,
-      end: match.index + match[0].length,
-      raw: match[0],
-      alt: match[1],
-      url: match[2],
-      title: match[5] ?? null,
-      size
-    });
+  const protectedRanges = collectProtectedRanges(markdown);
+  let cursor = 0;
+  while (cursor < markdown.length) {
+    const start = markdown.indexOf("![", cursor);
+    if (start === -1) break;
+    if (isProtected(start, protectedRanges) || isEscaped(markdown, start)) {
+      cursor = start + 2;
+      continue;
+    }
+    const image = parseImageAt(markdown, start);
+    if (!image) {
+      cursor = start + 2;
+      continue;
+    }
+    matches.push(image);
+    cursor = image.end;
   }
   return matches;
 }
@@ -236,7 +408,10 @@ export function rewriteMarkdownImagesForRender(markdown: string): string {
   return output;
 }
 
-export function buildInsertedImageMarkdown(images: InsertedImageMarkdown[]): string {
+export function buildInsertedImageMarkdown(
+  images: InsertedImageMarkdown[],
+  placement: ImagePlacement = "block"
+): string {
   return images
     .map((image) =>
       formatMarkdownImage({
@@ -245,7 +420,7 @@ export function buildInsertedImageMarkdown(images: InsertedImageMarkdown[]): str
         size: image.size
       })
     )
-    .join("\n\n");
+    .join(placement === "inline" ? " " : "\n\n");
 }
 
 function padInlineSnippet(before: string, snippet: string, after: string): string {
@@ -310,33 +485,69 @@ export function remarkPostImageLayout() {
   };
 }
 
+function paragraphHasInlineContent(node: MarkdownNode): boolean {
+  if (node.type === "image") return false;
+  if (node.type === "text") return Boolean(node.value?.trim());
+  if (!node.children?.length) return node.type !== "paragraph";
+  if (node.type === "link" || node.type === "emphasis" || node.type === "strong" || node.type === "delete") {
+    return node.children.some((child) => child.type !== "image" && paragraphHasInlineContent(child));
+  }
+  return node.children.some(paragraphHasInlineContent) || node.type !== "paragraph";
+}
+
+function markDescendantImages(node: MarkdownNode, layout: "inline" | "block") {
+  if (node.type === "image") {
+    node.data ??= {};
+    node.data.hProperties ??= {};
+    node.data.hProperties["data-layout"] = layout;
+  }
+  node.children?.forEach((child) => markDescendantImages(child, layout));
+}
+
 function markImageLayout(node: MarkdownNode) {
   if (node.type === "paragraph" && node.children) {
-    const sharesLine = node.children.some((child) => {
-      if (child.type === "image") return false;
-      if (child.type === "text") return Boolean(child.value?.trim());
-      return true;
-    });
-    for (const child of node.children) {
-      if (child.type !== "image") continue;
-      child.data ??= {};
-      child.data.hProperties ??= {};
-      child.data.hProperties["data-layout"] = sharesLine ? "inline" : "block";
-    }
+    const sharesLine = node.children.some(paragraphHasInlineContent);
+    markDescendantImages(node, sharesLine ? "inline" : "block");
+    return;
   }
   node.children?.forEach(markImageLayout);
+}
+
+function paragraphBounds(markdown: string, index: number): { start: number; end: number } {
+  const breakBefore = markdown.lastIndexOf("\n\n", index);
+  const start = breakBefore === -1 ? 0 : breakBefore + 2;
+  const breakAfter = markdown.indexOf("\n\n", index);
+  const end = breakAfter === -1 ? markdown.length : breakAfter;
+  return { start, end };
+}
+
+function isBlockBoundaryLine(line: string): boolean {
+  const trimmed = line.trim();
+  if (!trimmed) return true;
+  if (/^(```|~~~)/.test(trimmed)) return true;
+  if (/^#{1,6}(\s|$)/.test(trimmed)) return true;
+  if (/^>/.test(trimmed)) return true;
+  if (/^([-*+]|\d{1,9}[.)])\s/.test(trimmed)) return true;
+  if (/^(\*\s*){3,}$|^(-\s*){3,}$|^(_\s*){3,}$/.test(trimmed)) return true;
+  return findMarkdownImages(trimmed).length === 1 && findMarkdownImages(trimmed)[0].raw === trimmed;
+}
+
+function attachableParagraph(text: string): string | null {
+  const trimmed = text.replace(/\s+$/, "");
+  if (!trimmed) return null;
+  const lastLine = trimmed.slice(trimmed.lastIndexOf("\n") + 1);
+  if (isBlockBoundaryLine(lastLine)) return null;
+  return trimmed;
 }
 
 export function detectMarkdownImagePlacement(markdown: string, index: number): ImagePlacement {
   const image = findMarkdownImages(markdown)[index];
   if (!image) return "block";
-  const before = markdown.slice(0, image.start);
-  const after = markdown.slice(image.end);
-  const lineStart = before.lastIndexOf("\n") + 1;
-  const lineEnd = after.indexOf("\n");
-  const lineBefore = before.slice(lineStart).trim();
-  const lineAfter = (lineEnd === -1 ? after : after.slice(0, lineEnd)).trim();
-  return lineBefore || lineAfter ? "inline" : "block";
+  const bounds = paragraphBounds(markdown, image.start);
+  const paragraph = markdown.slice(bounds.start, bounds.end);
+  const withoutImage =
+    paragraph.slice(0, image.start - bounds.start) + paragraph.slice(image.end - bounds.start);
+  return withoutImage.trim() ? "inline" : "block";
 }
 
 export function setMarkdownImagePlacement(
@@ -355,15 +566,21 @@ export function setMarkdownImagePlacement(
     return `${trimmedBefore}${wrapBlockSnippet(trimmedBefore, image.raw, trimmedAfter)}${trimmedAfter}`;
   }
 
-  // Attach the image to the previous paragraph when there is one, and keep the
-  // following paragraph separate. Collapsing both sides would merge the post.
-  const previous = before.replace(/\s+$/, "");
+  // Attach the image to a neighboring paragraph only. A fence, heading, or
+  // other block boundary stays intact, and the paragraph on the other side
+  // stays separate.
+  const previous = attachableParagraph(before);
   const following = after.replace(/^\s+/, "");
+  const followingLine = following.slice(0, following.indexOf("\n") === -1 ? following.length : following.indexOf("\n"));
   if (previous) {
     const rest = following ? `\n\n${following}` : "";
     const trailingNewline = following && after.endsWith("\n") ? "\n" : "";
     return `${previous} ${image.raw}${rest}${trailingNewline}`;
   }
-  if (following) return `${image.raw} ${following}`;
-  return image.raw;
+  if (following && !isBlockBoundaryLine(followingLine)) {
+    const leading = before.replace(/\s+$/, "");
+    const prefix = leading ? `${leading}\n\n` : "";
+    return `${prefix}${image.raw} ${following}`;
+  }
+  return markdown;
 }

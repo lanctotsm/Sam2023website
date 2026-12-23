@@ -27,8 +27,16 @@ export default function MarkdownImage({ src, alt, title, onSelect, ...rest }: Ma
       data-layout={layout}
       data-md-image-index={decoded.index ?? undefined}
       style={width ? { width, height: "auto" } : undefined}
-      className={interactive ? "cursor-pointer rounded-[0.75rem] outline-offset-2 hover:outline hover:outline-2 hover:outline-caramel" : undefined}
+      className={interactive ? "cursor-pointer rounded-[0.75rem] outline-offset-2 hover:outline hover:outline-2 hover:outline-caramel focus-visible:outline focus-visible:outline-2 focus-visible:outline-caramel" : undefined}
+      role={interactive ? "button" : undefined}
+      tabIndex={interactive ? 0 : undefined}
+      aria-label={interactive ? `Resize image${alt ? `: ${alt}` : ""}` : undefined}
       onClick={interactive ? () => onSelect?.({ src, index: decoded.index }) : undefined}
+      onKeyDown={interactive ? (event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        onSelect?.({ src, index: decoded.index });
+      } : undefined}
     />
   );
 }

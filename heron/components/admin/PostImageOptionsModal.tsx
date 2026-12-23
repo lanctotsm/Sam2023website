@@ -107,12 +107,12 @@ export default function PostImageOptionsModal({
       : "Insert image";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4 backdrop-blur-sm sm:items-center">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="post-image-options-title"
-        className="relative flex w-full max-w-lg flex-col rounded-2xl border border-desert-tan-dark bg-white shadow-2xl dark:border-dark-muted dark:bg-dark-surface"
+        className="relative my-auto flex max-h-[calc(100vh-2rem)] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-desert-tan-dark bg-white shadow-2xl dark:border-dark-muted dark:bg-dark-surface"
       >
         <div className="flex items-center justify-between border-b border-desert-tan-dark p-4 dark:border-dark-muted">
           <h3 id="post-image-options-title" className="text-xl font-semibold text-chestnut dark:text-dark-text">
@@ -128,7 +128,7 @@ export default function PostImageOptionsModal({
           </button>
         </div>
 
-        <div className="flex flex-col gap-4 p-5">
+        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto p-5">
           {previewUrl && (
             <div className="overflow-hidden rounded-xl border border-desert-tan-dark bg-surface p-3 dark:border-dark-muted dark:bg-dark-bg">
               {/* eslint-disable-next-line @next/next/no-img-element */}

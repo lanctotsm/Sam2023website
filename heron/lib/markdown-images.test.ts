@@ -45,6 +45,27 @@ describe("findMarkdownImages", () => {
     expect(images[2].size).toEqual({ unit: "px", value: 320 });
     expect(images[3].size).toEqual({ unit: "%", value: 40 });
   });
+
+  it("keeps adjacent images and linked images as separate matches", () => {
+    const adjacent = findMarkdownImages("![A](/a.png)![B](/b.png)");
+    expect(adjacent.map((image) => image.url)).toEqual(["/a.png", "/b.png"]);
+
+    const linked = findMarkdownImages("[![Photo](/photo.jpg)](/target)");
+    expect(linked).toHaveLength(1);
+    expect(linked[0]).toMatchObject({ alt: "Photo", url: "/photo.jpg" });
+  });
+
+  it("ignores image syntax inside code and escaped markdown", () => {
+    const markdown = [
+      "Use `![Code](/code.png)` here",
+      "```",
+      "![Fence](/fence.png)",
+      "```",
+      "\\![Escaped](/escaped.png)",
+      "![Real](/real.png)"
+    ].join("\n");
+    expect(findMarkdownImages(markdown).map((image) => image.url)).toEqual(["/real.png"]);
+  });
 });
 
 describe("rewriteMarkdownImagesForRender", () => {
@@ -55,6 +76,11 @@ describe("rewriteMarkdownImagesForRender", () => {
     expect(rewritten).toContain('![Heron](https://cdn.example/heron.jpg "heron-i:0 heron-w:240")');
     expect(rewritten).toContain('![Full](https://cdn.example/full.jpg "heron-i:1 Lake")');
     expect(rewritten).not.toContain("=240");
+  });
+
+  it("leaves image examples in code unchanged", () => {
+    const markdown = "Example: `![A](/a.png =240)`";
+    expect(rewriteMarkdownImagesForRender(markdown)).toBe(markdown);
   });
 });
 
@@ -87,6 +113,12 @@ describe("replaceMarkdownImage", () => {
     const markdown = "![One](https://cdn.example/one.jpg =400)";
     expect(replaceMarkdownImage(markdown, 0, { size: null })).toBe(
       "![One](https://cdn.example/one.jpg)"
+    );
+  });
+
+  it("preserves empty alt text", () => {
+    expect(replaceMarkdownImage("![](https://cdn.example/one.jpg)", 0, { size: { unit: "px", value: 240 } })).toBe(
+      "![](https://cdn.example/one.jpg =240)"
     );
   });
 });
@@ -133,6 +165,16 @@ describe("formatMarkdownImage and buildInsertedImageMarkdown", () => {
         { alt: "Two", url: "https://cdn.example/2.jpg", size: null }
       ])
     ).toBe("![One](https://cdn.example/1.jpg =240)\n\n![Two](https://cdn.example/2.jpg)");
+
+    expect(
+      buildInsertedImageMarkdown(
+        [
+          { alt: "One", url: "https://cdn.example/1.jpg", size: { unit: "px", value: 80 } },
+          { alt: "Two", url: "https://cdn.example/2.jpg", size: { unit: "px", value: 80 } }
+        ],
+        "inline"
+      )
+    ).toBe("![One](https://cdn.example/1.jpg =80) ![Two](https://cdn.example/2.jpg =80)");
   });
 });
 
@@ -140,6 +182,21 @@ describe("image placement", () => {
   it("detects inline images that share a line with text", () => {
     expect(detectMarkdownImagePlacement("Look ![A](https://cdn.example/a.jpg) here", 0)).toBe("inline");
     expect(detectMarkdownImagePlacement("Hello\n\n![A](https://cdn.example/a.jpg)\n\nWorld", 0)).toBe("block");
+    expect(detectMarkdownImagePlacement("Hello\n![A](https://cdn.example/a.jpg)\nWorld", 0)).toBe("inline");
+  });
+
+  it("moves a soft-wrapped image onto its own paragraph", () => {
+    const markdown = "Hello\n![A](https://cdn.example/a.jpg)\nWorld";
+    expect(setMarkdownImagePlacement(markdown, 0, "block")).toBe(
+      "Hello\n\n![A](https://cdn.example/a.jpg)\n\nWorld"
+    );
+  });
+
+  it("does not attach an inline image to a closing code fence", () => {
+    const markdown = "```\ncode\n```\n\n![A](https://cdn.example/a.jpg)\n\nWorld";
+    expect(setMarkdownImagePlacement(markdown, 0, "inline")).toBe(
+      "```\ncode\n```\n\n![A](https://cdn.example/a.jpg) World"
+    );
   });
 
   it("moves a block image onto the previous paragraph without merging the next one", () => {

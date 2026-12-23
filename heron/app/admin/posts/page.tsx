@@ -274,7 +274,8 @@ export default function AdminPostsPage() {
     placement: ImagePlacement
   ) => {
     const snippet = buildInsertedImageMarkdown(
-      images.map((image) => ({ alt: image.alt, url: image.url, size }))
+      images.map((image) => ({ alt: image.alt, url: image.url, size })),
+      placement
     );
     const { start, end } = savedSelectionRef.current;
     setForm((prev) => {
@@ -328,8 +329,11 @@ export default function AdminPostsPage() {
   const handleLibrarySelect = (images: ImageMeta[]) => {
     setIsMediaModalOpen(false);
     if (mediaPickerMode === "replace") {
-      const next = images[0];
-      if (next) replaceResizedImage(toPendingInsertImage(next));
+      if (images.length !== 1) {
+        toast.error("Choose one image to replace the current picture.");
+        return;
+      }
+      replaceResizedImage(toPendingInsertImage(images[0]));
       return;
     }
     setPendingInsertImages(images.map(toPendingInsertImage));
@@ -693,6 +697,7 @@ export default function AdminPostsPage() {
       {isMediaModalOpen && (
         <MediaSelectModal
           isOpen={isMediaModalOpen}
+          selectionMode={mediaPickerMode === "replace" ? "single" : "multiple"}
           onClose={() => setIsMediaModalOpen(false)}
           onSelect={handleLibrarySelect}
         />

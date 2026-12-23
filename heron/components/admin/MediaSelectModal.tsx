@@ -8,11 +8,17 @@ import { toast } from "sonner";
 
 type MediaSelectModalProps = {
   isOpen: boolean;
+  selectionMode?: "single" | "multiple";
   onClose: () => void;
   onSelect: (images: ImageMeta[]) => void;
 };
 
-export default function MediaSelectModal({ isOpen, onClose, onSelect }: MediaSelectModalProps) {
+export default function MediaSelectModal({
+  isOpen,
+  selectionMode = "multiple",
+  onClose,
+  onSelect
+}: MediaSelectModalProps) {
   const [images, setImages] = useState<ImageMeta[]>([]);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [loading, setLoading] = useState(false);
@@ -37,9 +43,10 @@ export default function MediaSelectModal({ isOpen, onClose, onSelect }: MediaSel
   if (!isOpen) return null;
 
   const toggle = (id: number) => {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
+    setSelectedIds((prev) => {
+      if (selectionMode === "single") return prev.includes(id) ? [] : [id];
+      return prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id];
+    });
   };
 
   const selectedImages = images.filter((image) => selectedIds.includes(image.id));
