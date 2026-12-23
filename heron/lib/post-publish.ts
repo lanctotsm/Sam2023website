@@ -3,7 +3,7 @@ export type PublishTiming = "now" | "future";
 export type PublishChoice = "draft" | "now" | "future" | "archived";
 
 export type PublishResolution =
-  | { ok: true; status: PostStatus; publishedAt: string | null }
+  | { ok: true; status: PostStatus; publishedAt: string | null; publishNow?: true }
   | { ok: false; error: string };
 
 export function toDateTimeLocal(isoString?: string | null): string {
@@ -95,7 +95,6 @@ export function localTimeZoneLabel(now: Date = new Date()): string {
 export function resolvePublishFields(input: {
   choice: PublishChoice;
   scheduledLocal: string;
-  existingStatus?: string | null;
   existingPublishedAt?: string | null;
   now?: Date;
 }): PublishResolution {
@@ -111,12 +110,7 @@ export function resolvePublishFields(input: {
   }
 
   if (input.choice === "now") {
-    const alreadyLive = isLivePost(input.existingStatus || "", existingPublishedAt, now);
-    return {
-      ok: true,
-      status: "published",
-      publishedAt: alreadyLive ? existingPublishedAt : now.toISOString()
-    };
+    return { ok: true, status: "published", publishedAt: null, publishNow: true };
   }
 
   if (!input.scheduledLocal) {

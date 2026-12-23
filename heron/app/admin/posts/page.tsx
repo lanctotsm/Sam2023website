@@ -104,7 +104,6 @@ export default function AdminPostsPage() {
     const resolved = resolvePublishFields({
       choice,
       scheduledLocal,
-      existingStatus,
       existingPublishedAt
     });
     if (!resolved.ok) {
@@ -120,6 +119,7 @@ export default function AdminPostsPage() {
         ...form,
         status: resolved.status,
         published_at: resolved.publishedAt,
+        publish_now: resolved.publishNow,
         inline_image_ids: ownedImageIds || []
       };
 

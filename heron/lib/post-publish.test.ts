@@ -56,7 +56,6 @@ describe("resolvePublishFields", () => {
       resolvePublishFields({
         choice: "draft",
         scheduledLocal: "",
-        existingStatus: "published",
         existingPublishedAt: "2026-12-01T00:00:00.000Z",
         now
       })
@@ -67,52 +66,15 @@ describe("resolvePublishFields", () => {
     });
   });
 
-  it("posts now by stamping the current time for a new or unpublished post", () => {
-    expect(
-      resolvePublishFields({
-        choice: "now",
-        scheduledLocal: "",
-        existingStatus: "draft",
-        existingPublishedAt: null,
-        now
-      })
-    ).toEqual({
-      ok: true,
-      status: "published",
-      publishedAt: now.toISOString()
-    });
-  });
-
-  it("keeps the original publish date when updating a live post", () => {
-    expect(
-      resolvePublishFields({
-        choice: "now",
-        scheduledLocal: "",
-        existingStatus: "published",
-        existingPublishedAt: "2026-12-01T00:00:00.000Z",
-        now
-      })
-    ).toEqual({
-      ok: true,
-      status: "published",
-      publishedAt: "2026-12-01T00:00:00.000Z"
-    });
-  });
-
-  it("publishes a scheduled post immediately when switching to Post now", () => {
+  it("leaves the Post Now timestamp to the server", () => {
     expect(
       resolvePublishFields({
         choice: "now",
         scheduledLocal: toDateTimeLocal("2026-12-23T14:30:00.000Z"),
-        existingStatus: "published",
         existingPublishedAt: "2026-12-23T14:30:00.000Z",
         now
       })
-    ).toEqual({
-      ok: true,
-      status: "published",
-      publishedAt: now.toISOString()
-    });
+    ).toEqual({ ok: true, status: "published", publishedAt: null, publishNow: true });
   });
 
   it("requires a future date when posting in the future", () => {
@@ -146,7 +108,6 @@ describe("resolvePublishFields", () => {
       resolvePublishFields({
         choice: "future",
         scheduledLocal: toDateTimeLocal(futureIso),
-        existingStatus: "draft",
         existingPublishedAt: null,
         now
       })

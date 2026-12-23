@@ -2,6 +2,7 @@ import { desc, eq, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { posts } from "@/lib/db/schema";
 import type { PostWriteData } from "@/lib/post-input";
+import { isPubliclyVisible } from "@/lib/posts-visibility";
 import { replacePostInlineImagesInTransaction } from "./postInlineImages";
 
 export async function getAllPosts(options: { user?: { id: number } | null; status?: string } = {}) {
@@ -37,7 +38,8 @@ export async function getPostById(id: number) {
 }
 
 export async function createPost(data: PostWriteData & { createdBy: number }) {
-  const { inlineImageIds, ...postData } = data;
+  const { inlineImageIds, publishNow, ...postData } = data;
+  if (publishNow) postData.publishedAt = new Date().toISOString();
   return getDb().transaction((tx) => {
     const created = tx.insert(posts).values({ ...postData, metadata: data.metadata || {} }).returning().get();
     if (inlineImageIds !== undefined) {
@@ -51,8 +53,13 @@ export async function updatePost(
   id: number,
   data: PostWriteData
 ) {
-  const { inlineImageIds, ...postData } = data;
+  const { inlineImageIds, publishNow, ...postData } = data;
   return getDb().transaction((tx) => {
+    if (publishNow) {
+      const existing = tx.select().from(posts).where(eq(posts.id, id)).get();
+      const alreadyLive = existing && isPubliclyVisible(existing);
+      postData.publishedAt = alreadyLive ? existing.publishedAt : new Date().toISOString();
+    }
     const updated = tx.update(posts)
       .set({ ...postData, updatedAt: sql`CURRENT_TIMESTAMP` })
       .where(eq(posts.id, id)).returning().get();
