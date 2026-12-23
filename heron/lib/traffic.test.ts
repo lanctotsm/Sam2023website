@@ -1,12 +1,11 @@
+import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   hashTrafficVisitor,
   isBotUserAgent,
-  isTrafficVisitorId,
   normalizeReferrerHost,
   normalizeTrafficPath,
   normalizeVisitPath,
-  readTrafficVisitorCookie,
   trafficBrowser,
   trafficDevice,
   utcDay,
@@ -55,10 +54,16 @@ describe("traffic helpers", () => {
 
   it("hashes a visitor without echoing the address", () => {
     const hash = hashTrafficVisitor("2026-12-21", "203.0.113.10", "Mozilla/5.0", "secret");
-    expect(hash).toHaveLength(32);
+    expect(hash).toHaveLength(128);
+    expect(hash).toMatch(/^[0-9a-f]{128}$/);
     expect(hash).not.toContain("203.0.113.10");
     expect(hashTrafficVisitor("2026-12-21", "203.0.113.10", "Mozilla/5.0", "secret")).toBe(hash);
     expect(hashTrafficVisitor("2026-12-22", "203.0.113.10", "Mozilla/5.0", "secret")).not.toBe(hash);
+    expect(hash).toBe(
+      createHmac("sha3-512", "secret")
+        .update("2026-12-21|203.0.113.10|Mozilla/5.0")
+        .digest("hex")
+    );
   });
 
   it("keeps a safe path on a visit even when daily totals bucket it", () => {
@@ -69,11 +74,7 @@ describe("traffic helpers", () => {
     expect(normalizeVisitPath("/admin/traffic")).toBeNull();
   });
 
-  it("reads a visitor cookie and classifies device and referrer", () => {
-    const id = "2f1c0a6e-4b7d-4c91-9a2e-7d5f1b8c3a10";
-    expect(isTrafficVisitorId(id)).toBe(true);
-    expect(readTrafficVisitorCookie(`theme=dark; heron_vid=${id}`)).toBe(id);
-    expect(readTrafficVisitorCookie("heron_vid=not-a-uuid")).toBeNull();
+  it("classifies device and referrer", () => {
     expect(trafficDevice("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)")).toBe("mobile");
     expect(trafficDevice("Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)")).toBe("tablet");
     expect(trafficDevice("Mozilla/5.0 (Linux; Android 14; SM-X810)")).toBe("tablet");

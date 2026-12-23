@@ -1,15 +1,12 @@
 import { getDb, getRawDb } from "@/lib/db";
 import {
   TRAFFIC_OTHER_PATH,
-  TRAFFIC_PAGES_PER_VISIT,
   TRAFFIC_PATH_LIMIT_PER_DAY,
   TRAFFIC_REFERRER_LIST_LIMIT,
   TRAFFIC_RETENTION_DAYS,
-  TRAFFIC_VISIT_GAP_MS,
   TRAFFIC_VISIT_LIST_LIMIT,
   createTrafficVisitorId,
   hashTrafficVisitor,
-  isTrafficVisitorId,
   normalizeTrafficBrowser,
   normalizeTrafficDevice,
   normalizeTrafficPath,
@@ -96,7 +93,6 @@ export type TrafficQuery = {
   country?: string;
   state?: string;
   path?: string;
-  visitorId?: string;
 };
 
 export type TrafficVisitRow = {
@@ -131,7 +127,6 @@ export type TrafficReport = {
   country: string | null;
   state: string | null;
   path: string | null;
-  visitorId: string | null;
   views: number;
   visitors: number | null;
   today: TrafficDayRow;
@@ -296,51 +291,8 @@ function recordVisitPage(
     device: TrafficDevice;
     browser: TrafficBrowser;
     seenAt: string;
-    seenMs: number;
   }
 ): void {
-  const latest = db
-    .prepare(
-      `SELECT id, last_seen_at AS lastSeenAt, page_count AS pageCount
-       FROM traffic_visits
-       WHERE visitor_id = ?
-       ORDER BY last_seen_at DESC
-       LIMIT 1`
-    )
-    .get(input.visitorId) as { id: number; lastSeenAt: string; pageCount: number } | undefined;
-
-  const lastSeenMs = latest ? Date.parse(latest.lastSeenAt) : Number.NaN;
-  const continueVisit =
-    latest != null &&
-    Number.isFinite(lastSeenMs) &&
-    input.seenMs - lastSeenMs <= TRAFFIC_VISIT_GAP_MS &&
-    latest.pageCount < TRAFFIC_PAGES_PER_VISIT;
-
-  if (continueVisit && latest) {
-    db.prepare("UPDATE traffic_visits SET last_seen_at = ?, page_count = page_count + 1 WHERE id = ?").run(
-      input.seenAt,
-      latest.id
-    );
-    db.prepare(
-      `INSERT INTO traffic_page_views (
-         visit_id, viewed_at, path, country, state, bucket_path, bucket_country, bucket_country_path,
-         bucket_state, bucket_state_path
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(
-      latest.id,
-      input.seenAt,
-      input.path,
-      input.country,
-      input.state,
-      input.bucketPath,
-      input.bucketCountry,
-      input.bucketCountryPath,
-      input.bucketState,
-      input.bucketStatePath
-    );
-    return;
-  }
-
   const inserted = db
     .prepare(
       `INSERT INTO traffic_visits (
@@ -384,15 +336,14 @@ export function recordTrafficHit(input: {
   userAgent: string | null;
   country?: string;
   state?: string | null;
-  visitorId?: string | null;
   referrerHost?: string | null;
   now?: Date;
-}): { visitorId: string } {
+}): void {
   const now = input.now ?? new Date();
   const day = utcDay(now);
   const seenAt = now.toISOString();
   const visitorHash = hashTrafficVisitor(day, input.address, input.userAgent);
-  const visitorId = isTrafficVisitorId(input.visitorId) ? input.visitorId : createTrafficVisitorId();
+  const visitorId = createTrafficVisitorId();
   const country = normalizeTrafficCountry(input.country ?? lookupTrafficCountry(input.address));
   const state =
     country === "US"
@@ -401,7 +352,7 @@ export function recordTrafficHit(input: {
   const aggregatePath = normalizeTrafficPath(input.path);
   const visitPath = normalizeVisitPath(input.path);
   if (!aggregatePath || !visitPath) {
-    return { visitorId };
+    return;
   }
 
   const db = sqlite();
@@ -468,8 +419,7 @@ export function recordTrafficHit(input: {
       referrerHost: input.referrerHost ?? null,
       device: trafficDevice(input.userAgent),
       browser: trafficBrowser(input.userAgent),
-      seenAt,
-      seenMs: now.getTime()
+      seenAt
     });
 
     recordContentPageView(input.path, now);
@@ -477,7 +427,6 @@ export function recordTrafficHit(input: {
 
   write();
   cleanupIfDue(now);
-  return { visitorId };
 }
 
 function parseRange(value: number | undefined): TrafficRange {
@@ -539,10 +488,9 @@ const PAGE_VIEW_FILTER = `traffic_page_views.viewed_at BETWEEN @sinceIso AND @un
   AND (@country IS NULL OR ${BUCKET_COUNTRY} = @country)
   AND (@state IS NULL OR ${BUCKET_STATE} = @state)
   AND (@path IS NULL OR ${BUCKET_PATH} = @path)`;
-const VISITOR_FILTER = "(@visitorId IS NULL OR traffic_visits.visitor_id = @visitorId)";
 const FILTERED_PAGE_VIEWS = `FROM traffic_page_views
   JOIN traffic_visits ON traffic_visits.id = traffic_page_views.visit_id
-  WHERE ${PAGE_VIEW_FILTER} AND ${VISITOR_FILTER}`;
+  WHERE ${PAGE_VIEW_FILTER}`;
 
 type PageViewFilter = {
   sinceIso: string;
@@ -550,57 +498,9 @@ type PageViewFilter = {
   country: string | null;
   state: string | null;
   path: string | null;
-  visitorId: string | null;
 };
 
 type TrafficRows = Pick<TrafficReport, "paths" | "countries" | "states"> & { seriesRows: TrafficDayRow[] };
-
-/**
- * Daily totals hold no visitor id, so one visitor's totals come from the stored page views.
- * Rows use the same buckets as the daily tables, so a clicked row filters to the same views.
- */
-function loadVisitorTotals(
-  db: ReturnType<typeof sqlite>,
-  filter: PageViewFilter
-): TrafficRows {
-  const seriesRows = db
-    .prepare(
-      `SELECT substr(traffic_page_views.viewed_at, 1, 10) AS day, COUNT(*) AS views, 1 AS visitors
-       ${FILTERED_PAGE_VIEWS}
-       GROUP BY 1
-       ORDER BY 1 ASC`
-    )
-    .all(filter) as TrafficDayRow[];
-  const paths = db
-    .prepare(
-      `SELECT ${BUCKET_PATH} AS path, COUNT(*) AS views
-       ${FILTERED_PAGE_VIEWS}
-       GROUP BY 1
-       ORDER BY 2 DESC, 1 ASC
-       LIMIT 20`
-    )
-    .all(filter) as TrafficPathRow[];
-  const countries = db
-    .prepare(
-      `SELECT ${BUCKET_COUNTRY} AS country, COUNT(*) AS views, 1 AS visitors
-       ${FILTERED_PAGE_VIEWS}
-       GROUP BY 1
-       ORDER BY 2 DESC, 1 ASC
-       LIMIT 20`
-    )
-    .all(filter) as TrafficCountryRow[];
-  const states = filter.country === "US" && !filter.state ? db
-    .prepare(
-      `SELECT ${BUCKET_STATE} AS state, COUNT(*) AS views, 1 AS visitors
-       ${FILTERED_PAGE_VIEWS} AND ${BUCKET_STATE} IS NOT NULL
-       GROUP BY 1
-       ORDER BY 2 DESC, 1 ASC
-       LIMIT 60`
-    )
-    .all(filter) as TrafficStateRow[] : [];
-
-  return { seriesRows, paths, countries, states };
-}
 
 function loadDevices(
   db: ReturnType<typeof sqlite>,
@@ -646,7 +546,7 @@ function loadBrowsers(
   }));
 }
 
-/** Counts visits, not page views: the referrer belongs to the visit's landing page. */
+/** Counts page views. Each stored hit is its own page view, and the referrer belongs to that view. */
 function loadReferrers(
   db: ReturnType<typeof sqlite>,
   input: PageViewFilter
@@ -681,7 +581,6 @@ function normalizeTrafficQuery(query: TrafficQuery, now: Date) {
   const state = query.state ? normalizeTrafficState(query.state) : null;
   const country = state ? "US" : query.country ? normalizeTrafficCountry(query.country) : null;
   const path = query.path ? normalizeTrafficPath(query.path) : null;
-  const visitorId = isTrafficVisitorId(query.visitorId) ? query.visitorId : null;
   const since = day ?? utcDayOffset(range - 1, now);
   const until = day ?? utcDay(now);
   const pageViews: PageViewFilter = {
@@ -689,8 +588,7 @@ function normalizeTrafficQuery(query: TrafficQuery, now: Date) {
     untilIso: `${until}T23:59:59.999Z`,
     country,
     state,
-    path,
-    visitorId
+    path
   };
   return { range, day, since, until, pageViews };
 }
@@ -805,13 +703,11 @@ export function getTrafficReport(query: TrafficQuery = {}, now = new Date()): Tr
 
   const filters = normalizeTrafficQuery(query, now);
   const { range, day, pageViews } = filters;
-  const { country, state, path, visitorId } = pageViews;
+  const { country, state, path } = pageViews;
   const db = sqlite();
-  const { seriesRows, paths, countries, states } = visitorId
-    ? loadVisitorTotals(db, pageViews)
-    : loadDailyTotals(db, filters);
+  const { seriesRows, paths, countries, states } = loadDailyTotals(db, filters);
   const views = seriesRows.reduce((sum, row) => sum + row.views, 0);
-  const visitors = path || visitorId ? null : seriesRows.reduce((sum, row) => sum + row.visitors, 0);
+  const visitors = path ? null : seriesRows.reduce((sum, row) => sum + row.visitors, 0);
 
   const today = utcDay(now);
   const todayRow = db
@@ -845,7 +741,6 @@ export function getTrafficReport(query: TrafficQuery = {}, now = new Date()): Tr
     country,
     state,
     path,
-    visitorId,
     views,
     visitors,
     today: todayRow ?? { day: today, views: 0, visitors: 0 },
@@ -879,8 +774,7 @@ export function listTrafficVisits(query: TrafficQuery = {}, now = new Date()): T
     .prepare(
       `SELECT ${VISIT_SELECT}
        FROM traffic_visits
-       WHERE ${VISITOR_FILTER}
-         AND EXISTS (
+       WHERE EXISTS (
            SELECT 1 FROM traffic_page_views
            WHERE traffic_page_views.visit_id = traffic_visits.id
              AND ${PAGE_VIEW_FILTER}

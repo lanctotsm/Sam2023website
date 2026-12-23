@@ -21,7 +21,6 @@ vi.mock("@/components/admin/TrafficDashboard", () => ({
   TrafficLocalTime: ({ iso }: { iso: string }) => createElement("time", null, iso)
 }));
 
-const visitorId = "12345678-1234-4234-8234-123456789abc";
 const day = "2026-12-22";
 const totals = { views: 1, visitors: 1 };
 const report: TrafficReport = {
@@ -30,7 +29,6 @@ const report: TrafficReport = {
   country: null,
   state: null,
   path: null,
-  visitorId: null,
   ...totals,
   today: { day, ...totals },
   last7: totals,
@@ -52,7 +50,7 @@ const report: TrafficReport = {
 
 const visit: TrafficVisitDetail = {
   id: 15,
-  visitorId,
+  visitorId: "12345678-1234-4234-8234-123456789abc",
   country: "US",
   state: "VA",
   startedAt: `${day}T08:00:00.000Z`,
@@ -85,32 +83,30 @@ beforeEach(() => {
 });
 
 describe("admin traffic page", () => {
-  it("uses the default daily range and shows recent visits without filters", async () => {
+  it("uses the default daily range and shows recent page views without filters", async () => {
     const html = await render();
     expect(getTrafficReport).toHaveBeenCalledWith(expect.objectContaining({ range: 30 }));
-    expect(html).toContain("Recent visits");
+    expect(html).toContain("Recent page views");
     expect(html).not.toContain("Clear filters");
-    expect(html).not.toContain("By state");
+    expect(html).not.toContain("By individual visitor");
     expect(listTrafficVisits).toHaveBeenCalledOnce();
   });
 
-  it("does not query recent visits for the default U.S. state overview", async () => {
+  it("does not query recent page views for the default U.S. state overview", async () => {
     vi.mocked(getTrafficReport).mockReturnValue({ ...report, country: "US" });
     const html = await render({ country: "us", breakdown: "anything" });
-    expect(html).not.toContain("Recent visits");
+    expect(html).not.toContain("Recent page views");
     expect(listTrafficVisits).not.toHaveBeenCalled();
-    expect(links(html)).toContainEqual({ text: "By state", href: "/admin/traffic?country=US", current: true });
+    expect(html).not.toContain("By individual visitor");
   });
 
   it.each([
-    ["visitor breakdown", { breakdown: "visitor" }, {}],
     ["state filter", { state: "VA" }, { state: "VA" }],
-    ["visitor filter", { visitor: visitorId }, { visitorId }],
-    ["visit detail", { visit: "15" }, {}]
-  ])("queries recent visits when the U.S. overview has a %s", async (_label, params, filters) => {
+    ["page view detail", { visit: "15" }, {}]
+  ])("queries recent page views when the U.S. overview has a %s", async (_label, params, filters) => {
     vi.mocked(getTrafficReport).mockReturnValue({ ...report, country: "US", ...filters });
     const html = await render({ country: "US", ...params });
-    expect(html).toContain("No individual visits stored for this filter yet.");
+    expect(html).toContain("No page views stored for this filter yet.");
     expect(listTrafficVisits).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       range: 30, country: "US", ...filters
     }));
@@ -120,33 +116,32 @@ describe("admin traffic page", () => {
     { filter: "day", query: { day }, normalized: { day }, label: day },
     { filter: "country", query: { country: "US" }, normalized: { country: "US" } },
     { filter: "state", query: { state: "VA" }, normalized: { country: "US", state: "VA" } },
-    { filter: "path", query: { path: "/posts" }, normalized: { path: "/posts", visitors: null } },
-    { filter: "visitor", query: { visitor: visitorId }, normalized: { visitorId, visitors: null } }
-  ])("keeps the $filter summary when opening a visit", async ({ query, normalized, label = "Last 30 days" }) => {
+    { filter: "path", query: { path: "/posts" }, normalized: { path: "/posts", visitors: null } }
+  ])("keeps the $filter summary when opening a page view", async ({ query, normalized, label = "Last 30 days" }) => {
     vi.mocked(getTrafficReport).mockReturnValue({ ...report, views: 3, ...normalized });
     vi.mocked(getTrafficVisit).mockReturnValue(visit);
 
     const html = await render({ ...query, visit: "15" });
 
-    expect(html).toContain(">Visit 15</h3>");
+    expect(html).toContain(">Page view 15</h3>");
     expect(html).toContain(`>${label}</h3>`);
     expect(html).toContain(">3</p>");
     expect(html).not.toContain(">Today</h3>");
     expect(html).not.toContain(">Last 90 days</h3>");
   });
 
-  it("keeps sitewide summary cards and Clear filters when only a visit is open", async () => {
+  it("keeps sitewide summary cards and Clear filters when only a page view is open", async () => {
     vi.mocked(getTrafficVisit).mockReturnValue(visit);
     const html = await render({ visit: "15" });
-    expect(html).toContain(">Visit 15</h3>");
+    expect(html).toContain(">Page view 15</h3>");
     expect(html).toContain(">Today</h3>");
     expect(html).toContain(">Last 90 days</h3>");
     expect(links(html)).toContainEqual({ text: "Clear filters", href: "/admin/traffic", current: false });
   });
 
-  it("explains when a selected visit is no longer stored", async () => {
+  it("explains when a selected page view is no longer stored", async () => {
     const html = await render({ visit: "15" });
-    expect(html).toContain("That visit is no longer stored.");
+    expect(html).toContain("That page view is no longer stored.");
     expect(html).not.toContain('id="visit"');
     expect(getTrafficVisit).toHaveBeenCalledExactlyOnceWith(15);
   });
@@ -166,10 +161,10 @@ describe("admin traffic page", () => {
 
   it("uses normalized filters but clears the intended fields for each navigation link", async () => {
     const path = "/posts/example";
-    vi.mocked(getTrafficReport).mockReturnValue({ ...report, range: 7, day, country: "US", state: "VA", path, visitorId });
+    vi.mocked(getTrafficReport).mockReturnValue({ ...report, range: 7, day, country: "US", state: "VA", path });
     vi.mocked(listTrafficVisits).mockReturnValue([{
       id: 21,
-      visitorId,
+      visitorId: visit.visitorId,
       country: "US",
       state: "VA",
       startedAt: `${day}T08:00:00.000Z`,
@@ -181,31 +176,24 @@ describe("admin traffic page", () => {
       pageCount: 1
     }]);
 
-    const html = await render({ range: "7", country: "us", state: "va", day, path, visitor: visitorId, visit: "15", breakdown: "visitor" });
+    const html = await render({ range: "7", country: "us", state: "va", day, path, visit: "15" });
     const currentLinks = links(html);
     const pathParam = "path=%2Fposts%2Fexample";
-    const visitorParam = `visitor=${visitorId}`;
-    const breakdownParam = "breakdown=visitor";
     const dayParam = `day=${day}`;
 
     expect(currentLinks).toEqual(expect.arrayContaining([
       { text: "Clear filters", href: "/admin/traffic", current: false },
-      { text: "30 days", href: `/admin/traffic?country=US&state=VA&${pathParam}&${visitorParam}&${breakdownParam}`, current: false },
-      { text: `${day} ×`, href: `/admin/traffic?range=7&country=US&state=VA&${pathParam}&${visitorParam}&${breakdownParam}`, current: false },
-      { text: "🇺🇸 United States ×", href: `/admin/traffic?range=7&${dayParam}&${pathParam}&${visitorParam}`, current: false },
-      { text: "Virginia ×", href: `/admin/traffic?range=7&${dayParam}&country=US&${pathParam}&${visitorParam}`, current: false },
-      { text: `${path} ×`, href: `/admin/traffic?range=7&${dayParam}&country=US&state=VA&${visitorParam}&${breakdownParam}`, current: false },
-      { text: "Visitor 12345678 ×", href: `/admin/traffic?range=7&${dayParam}&country=US&state=VA&${pathParam}&${breakdownParam}`, current: false },
-      { text: "By state", href: `/admin/traffic?range=7&${dayParam}&country=US&${pathParam}`, current: false },
-      { text: "By individual visitor", href: `/admin/traffic?range=7&${dayParam}&country=US&state=VA&${pathParam}&${breakdownParam}`, current: true }
+      { text: "30 days", href: `/admin/traffic?country=US&state=VA&${pathParam}`, current: false },
+      { text: `${day} ×`, href: `/admin/traffic?range=7&country=US&state=VA&${pathParam}`, current: false },
+      { text: "🇺🇸 United States ×", href: `/admin/traffic?range=7&${dayParam}&${pathParam}`, current: false },
+      { text: "Virginia ×", href: `/admin/traffic?range=7&${dayParam}&country=US&${pathParam}`, current: false },
+      { text: `${path} ×`, href: `/admin/traffic?range=7&${dayParam}&country=US&state=VA`, current: false }
     ]));
-    const visitHref = `/admin/traffic?range=7&${dayParam}&country=US&state=VA&${pathParam}&visit=21&${visitorParam}&${breakdownParam}#visit`;
+    const visitHref = `/admin/traffic?range=7&${dayParam}&country=US&state=VA&${pathParam}&visit=21#visit`;
     expect(html.match(/href="[^"]*#visit"/g)?.map((href) => href.replaceAll("&amp;", "&"))).toEqual([
       `href="${visitHref}"`, `href="${visitHref}"`
     ]);
-    expect(currentLinks.filter(({ text }) => text === "Visitor 12345678").map(({ href }) => href)).toEqual([
-      `/admin/traffic?range=7&${visitorParam}`, `/admin/traffic?range=7&${visitorParam}`
-    ]);
+    expect(html).not.toContain("visitor=");
     expect(getTrafficVisit).toHaveBeenCalledExactlyOnceWith(15);
   });
 });

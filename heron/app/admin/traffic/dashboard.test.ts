@@ -25,9 +25,8 @@ vi.mock("recharts", () => ({
 }));
 
 const day = "2026-12-22";
-const visitorId = "12345678-1234-4234-8234-123456789abc";
 const filters: TrafficFilters = {
-  range: 7, day, country: null, state: null, path: null, visitor: visitorId, breakdown: null
+  range: 7, day, country: null, state: null, path: null, breakdown: null
 };
 const totals = { views: 2, visitors: 1 };
 const data: Omit<ComponentProps<typeof TrafficDashboard>, "filters"> = {
@@ -52,7 +51,7 @@ describe("traffic dashboard breakdowns", () => {
     const html = render();
     expect(html).toContain("Countries");
     expect(html).not.toContain("U.S. states</h3>");
-    expect(html).toContain("1 of 2 visits came from another site.");
+    expect(html).toContain("1 of 2 page views came from another site.");
     expect(html.match(/height:\d+px/g)).toEqual([
       "height:220px", "height:252px", "height:180px", "height:180px", "height:180px"
     ]);
@@ -78,10 +77,10 @@ describe("traffic dashboard breakdowns", () => {
     selectCountry({ activeIndex: 2 });
     expect(push).not.toHaveBeenCalled();
     selectCountry({ activeIndex: "0" });
-    expect(push).toHaveBeenLastCalledWith(`/admin/traffic?range=7&day=${day}&country=US&visitor=${visitorId}`, { scroll: false });
+    expect(push).toHaveBeenLastCalledWith(`/admin/traffic?range=7&day=${day}&country=US`, { scroll: false });
 
     barChart.mock.calls[1][0].onClick({ activeIndex: 1 });
-    expect(push).toHaveBeenLastCalledWith(`/admin/traffic?range=7&day=${day}&path=%2Fposts%2F1&visitor=${visitorId}`, { scroll: false });
+    expect(push).toHaveBeenLastCalledWith(`/admin/traffic?range=7&day=${day}&path=%2Fposts%2F1`, { scroll: false });
 
     vi.clearAllMocks();
     const html = render({ country: "US", breakdown: "state", path: "/posts" });
@@ -90,17 +89,16 @@ describe("traffic dashboard breakdowns", () => {
     expect(html).toContain("U.S. states</h3>");
     expect(yAxis.mock.calls[0][0].dataKey(data.states[0])).toBe("Virginia");
     barChart.mock.calls[0][0].onClick({ activeIndex: "0" });
-    expect(push).toHaveBeenLastCalledWith(`/admin/traffic?range=7&day=${day}&country=US&state=VA&path=%2Fposts&visitor=${visitorId}`, { scroll: false });
+    expect(push).toHaveBeenLastCalledWith(`/admin/traffic?range=7&day=${day}&country=US&state=VA&path=%2Fposts`, { scroll: false });
   });
 
-  it("hides the state chart in the visitor breakdown or with a state selected", () => {
-    expect(render({ country: "US", breakdown: "visitor" })).not.toContain("U.S. states</h3>");
+  it("hides the state chart when a state is selected", () => {
     expect(render({ country: "US", breakdown: "state", state: "VA" })).not.toContain("U.S. states</h3>");
   });
 
   it("renders the referrer empty message without the populated summary", () => {
     const html = render({}, { ...data, referrers: { rows: [], totalVisits: 1, referredVisits: 0 } });
-    expect(html).toContain("No visits from other sites for this filter yet.");
-    expect(html).not.toContain("Visits without a referrer are not charted.");
+    expect(html).toContain("No page views from other sites for this filter yet.");
+    expect(html).not.toContain("Page views without a referrer are not charted.");
   });
 });

@@ -2,11 +2,10 @@ import Link from "next/link";
 import TrafficDashboard, { TrafficLocalTime, type TrafficFilters } from "@/components/admin/TrafficDashboard";
 import { getAuthUser } from "@/lib/api-utils";
 import { adminCardClass, adminNavLinkClass } from "@/lib/admin-ui";
-import { isTrafficVisitorId } from "@/lib/traffic";
 import { trafficBrowserName, trafficDeviceName } from "@/lib/traffic-client-labels";
 import { trafficCountryFlag, trafficCountryName } from "@/lib/traffic-geo";
 import { trafficStateName } from "@/lib/traffic-us-state-labels";
-import { trafficHref, trafficVisitorLabel, type TrafficBreakdown } from "@/lib/traffic-links";
+import { trafficHref, type TrafficBreakdown } from "@/lib/traffic-links";
 import {
   getTrafficReport,
   getTrafficVisit,
@@ -28,25 +27,17 @@ type TrafficSearch = {
   state?: string;
   path?: string;
   visit?: string;
-  visitor?: string;
   breakdown?: string;
 };
 
 const trafficRanges: TrafficRange[] = [7, 30, 90];
 const visitLinkClass = "font-medium text-copper hover:text-chestnut dark:text-caramel-light";
 
-function parseBreakdown(value: string | undefined, country: string | null): TrafficBreakdown | null {
+function parseBreakdown(country: string | null): TrafficBreakdown | null {
   if (country !== "US") {
     return null;
   }
-  return value === "visitor" ? "visitor" : "state";
-}
-
-function breakdownLinkClass(active: boolean): string {
-  if (!active) {
-    return adminNavLinkClass;
-  }
-  return "rounded-lg border border-chestnut bg-desert-tan px-4 py-2 text-chestnut dark:border-caramel dark:bg-dark-surface dark:text-dark-text";
+  return "state";
 }
 
 function parseRange(value: string | undefined): TrafficRange {
@@ -105,8 +96,7 @@ function TrafficFilterLinks({ filters, filtered }: { filters: TrafficFilters; fi
       label: filters.state ? trafficStateName(filters.state) : null,
       clear: { country: "US", state: null, breakdown: "state" }
     },
-    { key: "path", label: filters.path, clear: { path: null } },
-    { key: "visitor", label: filters.visitor ? trafficVisitorLabel(filters.visitor) : null, clear: { visitor: null } }
+    { key: "path", label: filters.path, clear: { path: null } }
   ];
 
   return (
@@ -135,35 +125,6 @@ function TrafficFilterLinks({ filters, filtered }: { filters: TrafficFilters; fi
         </div>
       )}
     </>
-  );
-}
-
-function TrafficBreakdownLinks({ filters }: { filters: TrafficFilters }) {
-  if (!filters.breakdown) {
-    return null;
-  }
-
-  const breakdownFilters = { ...filters, country: "US", visitor: null };
-  const byState = filters.breakdown === "state" && !filters.state;
-  const byVisitor = filters.breakdown === "visitor" || Boolean(filters.state);
-
-  return (
-    <div className="mt-3 flex flex-wrap gap-2 text-sm">
-      <Link
-        href={trafficHref({ ...breakdownFilters, state: null, breakdown: "state" })}
-        className={breakdownLinkClass(byState)}
-        aria-current={byState ? "page" : undefined}
-      >
-        By state
-      </Link>
-      <Link
-        href={trafficHref({ ...breakdownFilters, breakdown: "visitor" })}
-        className={breakdownLinkClass(byVisitor)}
-        aria-current={byVisitor ? "page" : undefined}
-      >
-        By individual visitor
-      </Link>
-    </div>
   );
 }
 
@@ -208,14 +169,6 @@ function VisitStartedLink({ filters, visit }: { filters: TrafficFilters; visit: 
   );
 }
 
-function VisitVisitorLink({ range, visitorId }: { range: TrafficRange; visitorId: string }) {
-  return (
-    <Link href={trafficHref({ range, visitor: visitorId })} className={visitLinkClass}>
-      {trafficVisitorLabel(visitorId)}
-    </Link>
-  );
-}
-
 function VisitTable({
   visits,
   filters
@@ -224,7 +177,7 @@ function VisitTable({
   filters: TrafficFilters;
 }) {
   if (visits.length === 0) {
-    return <p className="mt-2 text-olive dark:text-dark-muted">No individual visits stored for this filter yet.</p>;
+    return <p className="mt-2 text-olive dark:text-dark-muted">No page views stored for this filter yet.</p>;
   }
 
   return (
@@ -237,8 +190,6 @@ function VisitTable({
           >
             <VisitStartedLink filters={filters} visit={visit} />
             <p className="mt-1 text-sm text-chestnut-dark dark:text-dark-text">
-              <VisitVisitorLink range={filters.range} visitorId={visit.visitorId} />
-              {" · "}
               {locationText(visit.country, visit.state)}
             </p>
             <p className="mt-1 font-mono text-xs text-olive dark:text-dark-muted">
@@ -257,10 +208,9 @@ function VisitTable({
         <table className="w-full border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-desert-tan-dark text-olive-dark dark:border-dark-muted dark:text-dark-muted">
-              <th className="py-2 pr-4 font-medium">Started</th>
-              <th className="py-2 pr-4 font-medium">Visitor</th>
+              <th className="py-2 pr-4 font-medium">Viewed</th>
               <th className="py-2 pr-4 font-medium">Location</th>
-              <th className="py-2 pr-4 font-medium">Landing page</th>
+              <th className="py-2 pr-4 font-medium">Page</th>
               <th className="py-2 pr-4 font-medium">Pages</th>
               <th className="py-2 pr-4 font-medium">Device</th>
               <th className="py-2 font-medium">Browser</th>
@@ -271,9 +221,6 @@ function VisitTable({
               <tr key={visit.id} className="border-b border-desert-tan-dark/60 dark:border-dark-muted/60">
                 <td className="py-2 pr-4">
                   <VisitStartedLink filters={filters} visit={visit} />
-                </td>
-                <td className="py-2 pr-4">
-                  <VisitVisitorLink range={filters.range} visitorId={visit.visitorId} />
                 </td>
                 <td className="py-2 pr-4">{locationText(visit.country, visit.state)}</td>
                 <td className="py-2 pr-4 font-mono text-xs sm:text-sm">{visit.landingPath}</td>
@@ -290,48 +237,43 @@ function VisitTable({
 }
 
 function RecentVisits({ filters, visitId }: { filters: TrafficFilters; visitId: number | null }) {
-  const { range, day, country, state, path, visitor, breakdown } = filters;
-  if (breakdown === "state" && !state && !visitor && visitId === null) return null;
+  const { range, day, country, state, path, breakdown } = filters;
+  if (breakdown === "state" && !state && visitId === null) return null;
 
   const visits = listTrafficVisits({
     range,
     day: day ?? undefined,
     country: country ?? undefined,
     state: state ?? undefined,
-    path: path ?? undefined,
-    visitorId: visitor ?? undefined
+    path: path ?? undefined
   });
 
   return (
     <section className={`${adminCardClass} min-w-0`}>
-      <h3 className="mt-0 text-chestnut dark:text-dark-text">
-        {visitor ? `${trafficVisitorLabel(visitor)} visits` : "Recent visits"}
-      </h3>
+      <h3 className="mt-0 text-chestnut dark:text-dark-text">Recent page views</h3>
       <p className="mt-1 text-sm text-olive dark:text-dark-muted">
-        Open a visit to see the pages that person viewed, in order. The latest 40 matching visits are listed.
+        Open a row to see the stored page, location, device, and referrer. The latest 40 matching page views are listed.
       </p>
       <VisitTable visits={visits} filters={filters} />
     </section>
   );
 }
 
-function SelectedVisit({ id, range }: { id: number; range: TrafficRange }) {
+function SelectedVisit({ id }: { id: number }) {
   const visit = getTrafficVisit(id);
   if (!visit) {
     return (
       <section className={`${adminCardClass} min-w-0`}>
-        <h3 className="mt-0 text-chestnut dark:text-dark-text">Visit</h3>
-        <p className="mt-2 text-olive dark:text-dark-muted">That visit is no longer stored.</p>
+        <h3 className="mt-0 text-chestnut dark:text-dark-text">Page view</h3>
+        <p className="mt-2 text-olive dark:text-dark-muted">That page view is no longer stored.</p>
       </section>
     );
   }
 
   return (
     <section id="visit" className={`${adminCardClass} min-w-0 scroll-mt-24`}>
-      <h3 className="mt-0 text-chestnut dark:text-dark-text">Visit {visit.id}</h3>
+      <h3 className="mt-0 text-chestnut dark:text-dark-text">Page view {visit.id}</h3>
       <p className="mt-2 break-words text-sm text-chestnut-dark dark:text-dark-text">
-        <VisitVisitorLink range={range} visitorId={visit.visitorId} />
-        {" · "}
         {locationText(visit.country, visit.state)}
         {" · "}
         {trafficDeviceName(visit.device)}
@@ -340,9 +282,13 @@ function SelectedVisit({ id, range }: { id: number; range: TrafficRange }) {
         {visit.referrerHost ? ` · from ${visit.referrerHost}` : ""}
       </p>
       <p className="mt-1 break-words text-sm text-olive dark:text-dark-muted">
-        Started <TrafficLocalTime iso={visit.startedAt} />
-        {" · "}
-        last page <TrafficLocalTime iso={visit.lastSeenAt} />
+        Viewed <TrafficLocalTime iso={visit.startedAt} />
+        {visit.pageCount > 1 ? (
+          <>
+            {" · "}
+            last page <TrafficLocalTime iso={visit.lastSeenAt} />
+          </>
+        ) : null}
       </p>
       <ol className="mt-3 grid gap-2 pl-5">
         {visit.pages.map((page, index) => (
@@ -351,7 +297,7 @@ function SelectedVisit({ id, range }: { id: number; range: TrafficRange }) {
             <span className="text-olive dark:text-dark-muted">
               {" · "}
               <TrafficLocalTime iso={page.viewedAt} />
-              {index === 0 ? " · landing" : ""}
+              {index === 0 && visit.pageCount > 1 ? " · landing" : ""}
             </span>
           </li>
         ))}
@@ -370,27 +316,24 @@ export default async function AdminTrafficPage({
 
   const params = await searchParams;
   const range = parseRange(params.range);
-  const visitorId = isTrafficVisitorId(params.visitor) ? params.visitor : null;
   const visitId = parseVisitId(params.visit);
   const report = getTrafficReport({
     range,
     day: params.day,
     country: params.country,
     state: params.state,
-    path: params.path,
-    visitorId: visitorId ?? undefined
+    path: params.path
   });
-  const breakdown = parseBreakdown(params.breakdown, report.country);
+  const breakdown = parseBreakdown(report.country);
   const filters: TrafficFilters = {
     range: report.range,
     day: report.day,
     country: report.country,
     state: report.state,
     path: report.path,
-    visitor: visitorId,
     breakdown
   };
-  const hasReportFilters = [filters.day, filters.country, filters.state, filters.path, filters.visitor].some(Boolean);
+  const hasReportFilters = [filters.day, filters.country, filters.state, filters.path].some(Boolean);
 
   return (
     <div className="grid min-w-0 gap-4">
@@ -398,12 +341,11 @@ export default async function AdminTrafficPage({
         <h2 className="m-0 text-chestnut dark:text-dark-text">Traffic</h2>
         <p className="mt-2 text-chestnut-dark dark:text-dark-muted">
           First-party page views for the public site. Daily visitor counts use a hash that lasts one UTC day.
-          Individual visits use an anonymous first-party cookie and keep the page sequence, country, U.S. state,
-          device type, browser family, and external referrer host. Addresses and full browser strings are not stored.
-          Visit detail and daily totals older than {report.retentionDays} days are deleted automatically.
+          Each page view keeps the country, U.S. state, device type, browser family, and external referrer host.
+          Addresses and full browser strings are not stored. No visitor cookie is set.
+          Page-view detail and daily totals older than {report.retentionDays} days are deleted automatically.
         </p>
         <TrafficFilterLinks filters={filters} filtered={hasReportFilters || visitId !== null} />
-        <TrafficBreakdownLinks filters={filters} />
       </section>
 
       <TrafficStats report={report} showFilteredStats={hasReportFilters} />
@@ -421,7 +363,7 @@ export default async function AdminTrafficPage({
         showVisitors={report.visitors != null}
       />
 
-      {visitId !== null && <SelectedVisit id={visitId} range={filters.range} />}
+      {visitId !== null && <SelectedVisit id={visitId} />}
       <RecentVisits filters={filters} visitId={visitId} />
 
       <p className="m-0 text-sm text-olive dark:text-dark-muted">

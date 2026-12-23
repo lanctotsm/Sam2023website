@@ -223,16 +223,14 @@ describe("recordTrafficHit", () => {
     sqlite.close();
   });
 
-  it("keeps a visit and the pages that visitor viewed", async () => {
+  it("stores each page view on its own without linking a browser across hits", async () => {
     const { traffic, sqlite } = await loadTraffic();
-    const visitorId = "2f1c0a6e-4b7d-4c91-9a2e-7d5f1b8c3a10";
     const start = new Date("2026-12-21T12:00:00.000Z");
 
-    const first = traffic.recordTrafficHit({
+    traffic.recordTrafficHit({
       path: "/",
       address: "114.114.114.114",
       userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)",
-      visitorId,
       referrerHost: "www.google.com",
       now: start
     });
@@ -240,32 +238,27 @@ describe("recordTrafficHit", () => {
       path: "/posts",
       address: "114.114.114.114",
       userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)",
-      visitorId,
       now: new Date("2026-12-21T12:10:00.000Z")
     });
     traffic.recordTrafficHit({
       path: "/resume",
       address: "114.114.114.114",
       userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)",
-      visitorId,
       now: new Date("2026-12-21T13:00:00.000Z")
     });
 
-    expect(first.visitorId).toBe(visitorId);
     const visits = traffic.listTrafficVisits({ range: 7 }, start);
-    expect(visits).toHaveLength(2);
-    expect(visits[0]?.landingPath).toBe("/resume");
-    expect(visits[1]?.pageCount).toBe(2);
-    expect(visits[1]?.device).toBe("mobile");
-    expect(visits[1]?.browser).toBe("other");
-    expect(visits[1]?.referrerHost).toBe("www.google.com");
-    expect(visits[1]?.country).toBe("CN");
+    expect(visits).toHaveLength(3);
+    expect(visits.map((visit) => visit.landingPath)).toEqual(["/resume", "/posts", "/"]);
+    expect(visits.every((visit) => visit.pageCount === 1)).toBe(true);
+    expect(visits[2]?.device).toBe("mobile");
+    expect(visits[2]?.browser).toBe("other");
+    expect(visits[2]?.referrerHost).toBe("www.google.com");
+    expect(visits[2]?.country).toBe("CN");
+    expect(new Set(visits.map((visit) => visit.visitorId)).size).toBe(3);
 
-    const detail = traffic.getTrafficVisit(visits[1]!.id);
-    expect(detail?.pages.map((page) => page.path)).toEqual(["/", "/posts"]);
-
-    const sameVisitor = traffic.listTrafficVisits({ range: 7, visitorId }, start);
-    expect(sameVisitor).toHaveLength(2);
+    const detail = traffic.getTrafficVisit(visits[2]!.id);
+    expect(detail?.pages.map((page) => page.path)).toEqual(["/"]);
 
     const stored = JSON.stringify({
       visits: sqlite.prepare("SELECT * FROM traffic_visits").all(),
@@ -323,17 +316,15 @@ describe("recordTrafficHit", () => {
     sqlite.close();
   });
 
-  it("totals referrers by visit and keeps visits without one out of the rows", async () => {
+  it("totals referrers by page view and keeps page views without one out of the rows", async () => {
     const { traffic, sqlite } = await loadTraffic();
     const now = new Date("2026-12-21T12:00:00.000Z");
-    const googleVisitor = "2f1c0a6e-4b7d-4c91-9a2e-7d5f1b8c3a10";
-    const hit = (path: string, visitorId: string, referrerHost: string | null, at = now) =>
+    const hit = (path: string, referrerHost: string | null, at = now) =>
       traffic.recordTrafficHit({
         path,
         address: "203.0.113.10",
         userAgent: "Mozilla/5.0",
         country: "FR",
-        visitorId,
         referrerHost,
         now: at
       });
@@ -344,19 +335,19 @@ describe("recordTrafficHit", () => {
       totalVisits: 0
     });
 
-    hit("/", googleVisitor, "www.google.com", new Date("2026-12-21T09:00:00.000Z"));
-    hit("/", googleVisitor, "www.google.com");
-    hit("/posts", googleVisitor, "www.google.com");
-    hit("/resume", "7c2e1a90-4b6d-4f18-9a31-2d8c5e7b1a04", "github.com");
-    hit("/", "3a2b1c0d-4e5f-4789-8abc-def012345678", null);
+    hit("/", "www.google.com", new Date("2026-12-21T09:00:00.000Z"));
+    hit("/", "www.google.com");
+    hit("/posts", "www.google.com");
+    hit("/resume", "github.com");
+    hit("/", null);
 
     expect(traffic.getTrafficReport({ range: 7 }, now).referrers).toEqual({
       rows: [
-        { host: "www.google.com", visits: 2, visitors: 1 },
+        { host: "www.google.com", visits: 3, visitors: 3 },
         { host: "github.com", visits: 1, visitors: 1 }
       ],
-      referredVisits: 3,
-      totalVisits: 4
+      referredVisits: 4,
+      totalVisits: 5
     });
     expect(traffic.getTrafficReport({ path: "/posts", range: 7 }, now).referrers).toEqual({
       rows: [{ host: "www.google.com", visits: 1, visitors: 1 }],
@@ -364,59 +355,6 @@ describe("recordTrafficHit", () => {
       totalVisits: 1
     });
     expect(traffic.getTrafficReport({ country: "US", range: 7 }, now).referrers.totalVisits).toBe(0);
-    sqlite.close();
-  });
-
-  it("limits every total to the selected visitor", async () => {
-    const { traffic, sqlite } = await loadTraffic();
-    const now = new Date("2026-12-21T12:00:00.000Z");
-    const visitorId = "2f1c0a6e-4b7d-4c91-9a2e-7d5f1b8c3a10";
-    const hit = (path: string, visitor: string, country: string, referrerHost: string | null, at = now) =>
-      traffic.recordTrafficHit({
-        path,
-        address: "203.0.113.10",
-        userAgent: "Mozilla/5.0",
-        country,
-        state: country === "US" ? "CA" : null,
-        visitorId: visitor,
-        referrerHost,
-        now: at
-      });
-
-    hit("/", visitorId, "US", "github.com", new Date("2026-12-20T12:00:00.000Z"));
-    hit("/posts", visitorId, "US", null);
-    hit("/posts", visitorId, "US", null);
-    hit("/resume", "7c2e1a90-4b6d-4f18-9a31-2d8c5e7b1a04", "FR", "www.google.com");
-    hit("/posts", "7c2e1a90-4b6d-4f18-9a31-2d8c5e7b1a04", "FR", null);
-
-    const report = traffic.getTrafficReport({ visitorId, range: 7 }, now);
-    expect(report.views).toBe(3);
-    expect(report.visitors).toBeNull();
-    expect(report.days.map((row) => [row.day, row.views])).toEqual([
-      ["2026-12-21", 2],
-      ["2026-12-20", 1]
-    ]);
-    expect(report.paths).toEqual([
-      { path: "/posts", views: 2 },
-      { path: "/", views: 1 }
-    ]);
-    expect(report.countries).toEqual([{ country: "US", views: 3, visitors: 1 }]);
-    expect(report.states).toEqual([]);
-    expect(report.devices).toEqual([{ device: "desktop", views: 3, visitors: 1 }]);
-    expect(report.browsers).toEqual([{ browser: "other", views: 3, visitors: 1 }]);
-    expect(report.referrers).toEqual({
-      rows: [{ host: "github.com", visits: 1, visitors: 1 }],
-      referredVisits: 1,
-      totalVisits: 2
-    });
-
-    expect(traffic.getTrafficReport({ visitorId, country: "US", range: 7 }, now).states).toEqual([
-      { state: "CA", views: 3, visitors: 1 }
-    ]);
-    expect(traffic.getTrafficReport({ visitorId, day: "2026-12-20" }, now).paths).toEqual([{ path: "/", views: 1 }]);
-    expect(traffic.getTrafficReport({ visitorId, path: "/posts", range: 7 }, now).views).toBe(2);
-    expect(traffic.getTrafficReport({ visitorId, country: "FR", range: 7 }, now).views).toBe(0);
-    expect(traffic.getTrafficReport({ range: 7 }, now).views).toBe(5);
     sqlite.close();
   });
 
@@ -432,9 +370,9 @@ describe("recordTrafficHit", () => {
       state: "CA",
       referrerHost: "example.com",
       now: new Date(at)
-    }).visitorId;
-    const visitorId = hit(`${day}T23:59:59.999Z`);
-    const legacyVisitorId = hit("2026-12-22T00:00:00.000Z");
+    });
+    hit(`${day}T23:59:59.999Z`);
+    hit("2026-12-22T00:00:00.000Z");
     sqlite.prepare(
       `UPDATE traffic_page_views
        SET bucket_path = '/other', bucket_country_path = '/posts', bucket_state_path = '/albums'
@@ -448,23 +386,23 @@ describe("recordTrafficHit", () => {
     ).run("2026-12-22T00:00:00.000Z");
 
     const matchingQueries = [
-      { visitorId, day, path: "/other" },
-      { visitorId, day, country: "US", path: "/posts" },
-      { visitorId, day, state: "CA", path: "/albums" },
-      { visitorId: legacyVisitorId, day: "2026-12-22", state: "CA", path: "/resume" }
+      { day, path: "/other" },
+      { day, country: "US", path: "/posts" },
+      { day, state: "CA", path: "/albums" },
+      { day: "2026-12-22", state: "CA", path: "/resume" }
     ];
     for (const query of matchingQueries) {
       const report = traffic.getTrafficReport(query, now);
-      expect(report.views).toBe(1);
-      expect(report.visitors).toBeNull();
-      expect(report.paths).toEqual([{ path: query.path, views: 1 }]);
       expect(report.devices[0]?.views).toBe(1);
       expect(report.browsers[0]?.views).toBe(1);
       expect(report.referrers.totalVisits).toBe(1);
-      expect(traffic.listTrafficVisits(query, now).map((visit) => visit.visitorId)).toEqual([query.visitorId]);
+      expect(traffic.listTrafficVisits(query, now)).toHaveLength(1);
     }
 
-    const wrongBucket = { visitorId, day, state: "CA", path: "/posts" };
+    expect(traffic.getTrafficReport({ day, path: "/resume" }, now).views).toBe(1);
+    expect(traffic.getTrafficReport({ day, path: "/other" }, now).views).toBe(0);
+
+    const wrongBucket = { day, state: "CA", path: "/posts" };
     expect(traffic.getTrafficReport(wrongBucket, now).views).toBe(0);
     expect(traffic.listTrafficVisits(wrongBucket, now)).toEqual([]);
     sqlite.close();
@@ -550,16 +488,14 @@ describe("recordTrafficHit", () => {
     sqlite.close();
   });
 
-  it("lists visits that landed in an aggregate bucket or crossed midnight", async () => {
+  it("lists page views that landed in an aggregate bucket or crossed midnight", async () => {
     const { traffic, sqlite } = await loadTraffic();
-    const visitorId = "2f1c0a6e-4b7d-4c91-9a2e-7d5f1b8c3a10";
 
     traffic.recordTrafficHit({
       path: "/missing",
       address: "203.0.113.20",
       userAgent: "Mozilla/5.0",
       country: "US",
-      visitorId,
       now: new Date("2026-12-21T23:55:00.000Z")
     });
     traffic.recordTrafficHit({
@@ -567,7 +503,6 @@ describe("recordTrafficHit", () => {
       address: "203.0.113.20",
       userAgent: "Mozilla/5.0",
       country: "US",
-      visitorId,
       now: new Date("2026-12-22T00:05:00.000Z")
     });
 
@@ -576,10 +511,7 @@ describe("recordTrafficHit", () => {
       new Date("2026-12-22T00:05:00.000Z")
     );
     expect(otherVisits).toHaveLength(1);
-    expect(traffic.getTrafficVisit(otherVisits[0]!.id)?.pages.map((page) => page.path)).toEqual([
-      "/missing",
-      "/posts"
-    ]);
+    expect(traffic.getTrafficVisit(otherVisits[0]!.id)?.pages.map((page) => page.path)).toEqual(["/missing"]);
 
     const nextDay = traffic.listTrafficVisits(
       { day: "2026-12-22" },
@@ -614,7 +546,6 @@ describe("recordTrafficHit", () => {
       address: "198.51.100.80",
       userAgent: "Mozilla/5.0",
       country: "FR",
-      visitorId: "3a2b1c0d-4e5f-4789-8abc-def012345678",
       now: new Date("2026-12-23T01:10:00.000Z")
     });
 
@@ -626,42 +557,4 @@ describe("recordTrafficHit", () => {
     sqlite.close();
   });
 
-  it("starts a new visit after the page cap so later hits stay filterable", async () => {
-    const { traffic, sqlite } = await loadTraffic();
-    const visitorId = "2f1c0a6e-4b7d-4c91-9a2e-7d5f1b8c3a10";
-    const start = new Date("2026-12-21T23:59:40.000Z");
-
-    for (let i = 0; i < 100; i += 1) {
-      traffic.recordTrafficHit({
-        path: "/",
-        address: "203.0.113.40",
-        userAgent: "Mozilla/5.0",
-        country: "US",
-        visitorId,
-        now: new Date(start.getTime() + i * 10)
-      });
-    }
-
-    traffic.recordTrafficHit({
-      path: "/posts",
-      address: "203.0.113.40",
-      userAgent: "Mozilla/5.0",
-      country: "US",
-      visitorId,
-      now: new Date("2026-12-22T00:05:00.000Z")
-    });
-
-    const visits = traffic.listTrafficVisits({ visitorId, range: 7 }, new Date("2026-12-22T00:05:00.000Z"));
-    expect(visits).toHaveLength(2);
-    expect(visits[0]?.landingPath).toBe("/posts");
-    expect(visits[1]?.pageCount).toBe(100);
-
-    const nextDayPosts = traffic.listTrafficVisits(
-      { day: "2026-12-22", path: "/posts" },
-      new Date("2026-12-22T00:05:00.000Z")
-    );
-    expect(nextDayPosts).toHaveLength(1);
-    expect(nextDayPosts[0]?.landingPath).toBe("/posts");
-    sqlite.close();
-  });
 });

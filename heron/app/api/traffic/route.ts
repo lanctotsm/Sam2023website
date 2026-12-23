@@ -6,10 +6,8 @@ import { clientAddress, requestUsesHttps } from "@/lib/request-guards";
 import {
   TRAFFIC_VISITOR_COOKIE,
   isBotUserAgent,
-  isTrafficVisitorId,
   normalizeReferrerHost,
-  normalizeTrafficPath,
-  readTrafficVisitorCookie
+  normalizeTrafficPath
 } from "@/lib/traffic";
 import { lookupTrafficCountry } from "@/lib/traffic-geo";
 import { lookupTrafficState } from "@/lib/traffic-us-state";
@@ -18,7 +16,38 @@ import { recordTrafficHit } from "@/services/traffic";
 const MAX_BODY_BYTES = 1024;
 const WINDOW_MS = 60_000;
 const LIMIT = 60;
-const COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
+
+function expireVisitorCookie(response: NextResponse, request: Request) {
+  response.cookies.set(TRAFFIC_VISITOR_COOKIE, "", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: requestUsesHttps({
+      method: request.method,
+      url: request.url,
+      headers: request.headers
+    }),
+    path: "/",
+    maxAge: 0
+  });
+}
+
+function trafficField(body: unknown, key: "path" | "referrer"): unknown {
+  if (!body || typeof body !== "object" || !(key in body)) {
+    return null;
+  }
+  return (body as Record<string, unknown>)[key];
+}
+
+async function readTrafficBody(request: Request): Promise<{ body: unknown } | NextResponse> {
+  try {
+    return { body: await readBoundedJson(request, MAX_BODY_BYTES) };
+  } catch (err) {
+    if (err instanceof BoundedBodyError && err.message === "Request is too large.") {
+      return errorResponse(err.message, 413);
+    }
+    return errorResponse("Invalid request.", 400);
+  }
+}
 
 export async function POST(request: Request) {
   if (!rateLimit(`traffic:${clientAddress(request)}`, LIMIT, WINDOW_MS)) {
@@ -30,56 +59,33 @@ export async function POST(request: Request) {
     return new NextResponse(null, { status: 204 });
   }
 
-  let body: unknown;
-  try {
-    body = await readBoundedJson(request, MAX_BODY_BYTES);
-  } catch (err) {
-    if (err instanceof BoundedBodyError && err.message === "Request is too large.") {
-      return errorResponse(err.message, 413);
-    }
-    return errorResponse("Invalid request.", 400);
+  const parsed = await readTrafficBody(request);
+  if (parsed instanceof NextResponse) {
+    return parsed;
   }
 
-  const rawPath = body && typeof body === "object" && "path" in body ? (body as { path: unknown }).path : null;
+  const rawPath = trafficField(parsed.body, "path");
   const path = normalizeTrafficPath(rawPath);
   if (!path || typeof rawPath !== "string") {
     return new NextResponse(null, { status: 204 });
   }
 
-  const referrer =
-    body && typeof body === "object" && "referrer" in body ? (body as { referrer: unknown }).referrer : null;
-  const bodyVisitorId =
-    body && typeof body === "object" && "visitorId" in body ? (body as { visitorId: unknown }).visitorId : null;
-  const cookieVisitorId = readTrafficVisitorCookie(request.headers.get("cookie"));
-  const visitorId =
-    cookieVisitorId ??
-    (typeof bodyVisitorId === "string" && isTrafficVisitorId(bodyVisitorId) ? bodyVisitorId : null);
+  const referrer = trafficField(parsed.body, "referrer");
 
   try {
     const address = clientAddress(request);
     const country = lookupTrafficCountry(address);
-    const recorded = recordTrafficHit({
+    recordTrafficHit({
       path: rawPath,
       address,
       userAgent,
       country,
       state: lookupTrafficState(address, country),
-      visitorId,
       referrerHost: normalizeReferrerHost(referrer, request.headers.get("host"))
     });
 
     const response = new NextResponse(null, { status: 204 });
-    response.cookies.set(TRAFFIC_VISITOR_COOKIE, recorded.visitorId, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: requestUsesHttps({
-        method: request.method,
-        url: request.url,
-        headers: request.headers
-      }),
-      path: "/",
-      maxAge: COOKIE_MAX_AGE
-    });
+    expireVisitorCookie(response, request);
     return response;
   } catch {
     console.error("Failed to record traffic.");

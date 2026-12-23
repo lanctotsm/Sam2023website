@@ -63,8 +63,8 @@ function useDarkMode(): boolean {
 }
 
 function referrerSummary({ referredVisits, totalVisits }: TrafficReferrerTotals): string {
-  const visits = totalVisits === 1 ? "1 visit" : `${totalVisits} visits`;
-  return `${referredVisits} of ${visits} came from another site. Visits without a referrer are not charted.`;
+  const views = totalVisits === 1 ? "1 page view" : `${totalVisits} page views`;
+  return `${referredVisits} of ${views} came from another site. Page views without a referrer are not charted.`;
 }
 
 function formatLocalTime(iso: string): string {
@@ -165,7 +165,7 @@ export default function TrafficDashboard({
   paths,
   showVisitors
 }: TrafficDashboardProps) {
-  const { day, country, state, path, breakdown } = filters;
+  const { day, country, state, path } = filters;
   const router = useRouter();
   const dark = useDarkMode();
   const [hidden, setHidden] = useState<{ views: boolean; visitors: boolean }>({
@@ -249,7 +249,7 @@ export default function TrafficDashboard({
       {!country && (
         <BreakdownChart
           title="Countries"
-          description="Click a country bar to filter the dashboard. United States opens a state or visitor breakdown."
+          description="Click a country bar to filter the dashboard. United States opens a state breakdown."
           emptyText="No country totals yet."
           rows={countries}
           label={(row) => `${trafficCountryFlag(row.country)} ${trafficCountryName(row.country)}`.trim()}
@@ -261,7 +261,7 @@ export default function TrafficDashboard({
         />
       )}
 
-      {country === "US" && !state && breakdown !== "visitor" && (
+      {country === "US" && !state && (
         <BreakdownChart
           title="U.S. states"
           description="Click a state bar to see visits from that state."
@@ -318,7 +318,7 @@ export default function TrafficDashboard({
       <BreakdownChart
         title="Referrers"
         description={referrers.rows.length > 0 ? referrerSummary(referrers) : undefined}
-        emptyText="No visits from other sites for this filter yet."
+        emptyText="No page views from other sites for this filter yet."
         rows={referrers.rows}
         label={(row) => row.host}
         count="visits"
