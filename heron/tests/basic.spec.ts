@@ -19,10 +19,17 @@ test("public pages stay first-party and record a traffic hit", async ({ page }) 
   expect(recorded.status()).toBe(204);
   await expect(page.getByText(/IP2Location/)).toHaveCount(0);
   await expect(page.getByText(/DB-IP/)).toHaveCount(0);
-  const payload = recorded.request().postDataJSON() as { visitorId?: string };
-  expect(payload.visitorId).toMatch(
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
-  );
+  const payload = recorded.request().postDataJSON() as { path?: string; visitorId?: string };
+  expect(payload.path).toBe("/");
+  expect(payload.visitorId).toBeUndefined();
+  const setCookie = (await recorded.headersArray())
+    .filter((header) => header.name.toLowerCase() === "set-cookie")
+    .map((header) => header.value)
+    .join("\n");
+  expect(setCookie).toContain("heron_vid=");
+  expect(setCookie).toContain("Max-Age=0");
+  expect((await page.context().cookies()).some((cookie) => cookie.name === "heron_vid")).toBe(false);
+  expect(await page.evaluate(() => sessionStorage.getItem("heron_traffic_vid"))).toBeNull();
 });
 
 test("public pages have distinct metadata and a working share image", async ({ page, request }) => {

@@ -96,15 +96,13 @@ test.describe("Admin authentication UI", () => {
         await expect(page.getByRole("heading", { name: "Browsers" })).toBeVisible();
         await expect(page.getByRole("heading", { name: "Referrers" })).toBeVisible();
         await expect(page.getByRole("heading", { name: "U.S. states" })).toHaveCount(0);
-        await expect(page.getByRole("heading", { name: "Recent visits" })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Recent page views" })).toBeVisible();
         await page.goto("/admin/traffic?country=US");
-        await expect(page.getByRole("link", { name: "By state" })).toBeVisible();
-        await expect(page.getByRole("link", { name: "By individual visitor" })).toBeVisible();
         await expect(page.getByRole("heading", { name: "U.S. states" })).toBeVisible();
-        await page.getByRole("link", { name: "By individual visitor" }).click();
-        await expect(page.getByRole("heading", { name: "U.S. states" })).toHaveCount(0);
-        await expect(page.getByRole("heading", { name: "Recent visits" })).toBeVisible();
+        await expect(page.getByRole("link", { name: "By individual visitor" })).toHaveCount(0);
+        await expect(page.getByRole("heading", { name: "Recent page views" })).toHaveCount(0);
         await expect(page.getByText(/older than 90 days/)).toBeVisible();
+        await expect(page.getByText(/No visitor cookie is set/)).toBeVisible();
         await expect(
             page.getByText("Samuel Lanctot uses the IP2Location LITE database for")
         ).toBeVisible();
@@ -118,23 +116,19 @@ test.describe("Admin authentication UI", () => {
         );
     });
 
-    test("selecting a visitor limits the whole traffic page to that visitor", async ({ page }) => {
+    test("opening a recent page view shows that page without a visitor filter", async ({ page }) => {
         const beacon = page.waitForResponse((response) => response.url().endsWith("/api/traffic"));
         await page.goto("/resume");
         await beacon;
         await loginAsDevAdmin(page);
         await page.goto("/admin/traffic");
 
-        const visitor = page.locator("tbody").getByRole("link", { name: /^Visitor / }).first();
-        const label = await visitor.innerText();
-        await visitor.click();
-        await expect(page).toHaveURL(/visitor=/);
-        await expect(page.getByRole("heading", { name: `${label} visits` })).toBeVisible();
-        await expect(page.getByRole("heading", { name: "Last 30 days" })).toBeVisible();
-        await expect(page.getByRole("heading", { name: "Today" })).toHaveCount(0);
-
-        await page.locator("tbody tr").first().getByRole("link").first().click();
-        await expect(page).toHaveURL(/visitor=.*visit=|visit=.*visitor=/);
-        await expect(page.getByRole("link", { name: `${label} ×` })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Recent page views" })).toBeVisible();
+        await expect(page.locator("tbody").getByRole("link", { name: /^Visitor / })).toHaveCount(0);
+        await page.locator("tbody tr").filter({ hasText: "/resume" }).first().getByRole("link").first().click();
+        await expect(page).toHaveURL(/visit=/);
+        await expect(page).not.toHaveURL(/visitor=/);
+        await expect(page.getByRole("heading", { name: /^Page view / })).toBeVisible();
+        await expect(page.locator("#visit").getByText("/resume")).toBeVisible();
     });
 });

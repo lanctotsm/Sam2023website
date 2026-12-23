@@ -36,7 +36,6 @@ type TrafficDashboardProps = {
   country: string | null;
   state: string | null;
   path: string | null;
-  visitorId: string | null;
   breakdown: TrafficBreakdown | null;
   series: TrafficDayRow[];
   countries: TrafficCountryRow[];
@@ -64,8 +63,8 @@ function useDarkMode(): boolean {
 }
 
 function referrerSummary({ referredVisits, totalVisits }: TrafficReferrerTotals): string {
-  const visits = totalVisits === 1 ? "1 visit" : `${totalVisits} visits`;
-  return `${referredVisits} of ${visits} came from another site. Visits without a referrer are not charted.`;
+  const views = totalVisits === 1 ? "1 page view" : `${totalVisits} page views`;
+  return `${referredVisits} of ${views} came from another site. Page views without a referrer are not charted.`;
 }
 
 function formatLocalTime(iso: string): string {
@@ -95,7 +94,6 @@ export default function TrafficDashboard({
   country,
   state,
   path,
-  visitorId,
   breakdown,
   series,
   countries,
@@ -166,7 +164,6 @@ export default function TrafficDashboard({
         country: next.country === undefined ? country : next.country,
         state: next.state === undefined ? state : next.state,
         path: next.path === undefined ? path : next.path,
-        visitor: visitorId,
         breakdown
       }),
       { scroll: false }
@@ -242,7 +239,7 @@ export default function TrafficDashboard({
         <section className="min-w-0 rounded-xl border border-desert-tan-dark bg-surface p-4 shadow-[0_2px_8px_rgba(72,9,3,0.08)] dark:border-dark-muted dark:bg-dark-surface">
           <h3 className="mt-0 text-chestnut dark:text-dark-text">Countries</h3>
           <p className="mt-1 text-sm text-olive dark:text-dark-muted">
-            Click a country bar to filter the dashboard. United States opens a state or visitor breakdown.
+            Click a country bar to filter the dashboard. United States opens a state breakdown.
           </p>
           {countryRows.length === 0 ? (
             <p className="mt-2 text-olive dark:text-dark-muted">No country totals yet.</p>
@@ -280,7 +277,7 @@ export default function TrafficDashboard({
         </section>
       )}
 
-      {country === "US" && !state && breakdown !== "visitor" ? (
+      {country === "US" && !state ? (
         <section className="min-w-0 rounded-xl border border-desert-tan-dark bg-surface p-4 shadow-[0_2px_8px_rgba(72,9,3,0.08)] dark:border-dark-muted dark:bg-dark-surface">
           <h3 className="mt-0 text-chestnut dark:text-dark-text">U.S. states</h3>
           <p className="mt-1 text-sm text-olive dark:text-dark-muted">Click a state bar to see visits from that state.</p>

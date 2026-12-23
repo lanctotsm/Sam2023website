@@ -4,12 +4,9 @@ export const TRAFFIC_RETENTION_DAYS = 90;
 export const TRAFFIC_PATH_LIMIT_PER_DAY = 40;
 export const TRAFFIC_OTHER_PATH = "/other";
 export const TRAFFIC_VISITOR_COOKIE = "heron_vid";
-export const TRAFFIC_VISIT_GAP_MS = 30 * 60 * 1000;
-export const TRAFFIC_PAGES_PER_VISIT = 100;
 export const TRAFFIC_VISIT_LIST_LIMIT = 40;
 export const TRAFFIC_REFERRER_LIST_LIMIT = 20;
 
-const VISITOR_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SAFE_VISIT_PATH = /^\/(?:[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*)?$/;
 
 const STATIC_PATHS = new Set(["/", "/resume", "/posts", "/albums"]);
@@ -112,29 +109,8 @@ export function normalizeVisitPath(raw: unknown): string | null {
   return path;
 }
 
-export function isTrafficVisitorId(value: string | null | undefined): value is string {
-  return Boolean(value && VISITOR_ID.test(value));
-}
-
 export function createTrafficVisitorId(): string {
   return randomUUID();
-}
-
-export function readTrafficVisitorCookie(cookieHeader: string | null): string | null {
-  if (!cookieHeader) {
-    return null;
-  }
-
-  for (const part of cookieHeader.split(";")) {
-    const [name, ...rest] = part.trim().split("=");
-    if (name !== TRAFFIC_VISITOR_COOKIE) {
-      continue;
-    }
-    const value = rest.join("=").trim();
-    return isTrafficVisitorId(value) ? value : null;
-  }
-
-  return null;
 }
 
 export const TRAFFIC_DEVICES = ["desktop", "mobile", "tablet"] as const;
@@ -230,15 +206,19 @@ export function normalizeReferrerHost(raw: unknown, siteHost: string | null): st
   }
 }
 
-/** Daily visitor key. The raw address and user agent are never stored. */
+/**
+ * Daily visitor key. HMAC-SHA3-512 keeps a 512-bit digest so Grover's algorithm
+ * still leaves 256-bit preimage resistance. The raw address and user agent are
+ * never stored.
+ */
 export function hashTrafficVisitor(
   day: string,
   address: string,
   userAgent: string | null,
   secret = process.env.NEXTAUTH_SECRET || "heron-traffic"
 ): string {
-  return createHmac("sha256", secret)
+  return createHmac("sha3-512", secret)
     .update(`${day}|${address}|${(userAgent || "").slice(0, 120)}`)
-    .digest("hex")
-    .slice(0, 32);
+    .digest("hex");
 }
+

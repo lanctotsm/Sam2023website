@@ -1,6 +1,6 @@
 import type { TrafficRange } from "@/services/traffic";
 
-export type TrafficBreakdown = "state" | "visitor";
+export type TrafficBreakdown = "state";
 
 export type TrafficLinkQuery = {
   range?: TrafficRange;
@@ -9,7 +9,6 @@ export type TrafficLinkQuery = {
   state?: string | null;
   path?: string | null;
   visit?: number | null;
-  visitor?: string | null;
   breakdown?: TrafficBreakdown | null;
 };
 
@@ -33,16 +32,6 @@ export function trafficHref(query: TrafficLinkQuery): string {
   if (query.visit) {
     params.set("visit", String(query.visit));
   }
-  if (query.visitor) {
-    params.set("visitor", query.visitor);
-  }
-  if (query.breakdown === "visitor") {
-    params.set("breakdown", "visitor");
-  }
   const encoded = params.toString();
   return encoded ? `/admin/traffic?${encoded}` : "/admin/traffic";
-}
-
-export function trafficVisitorLabel(visitorId: string): string {
-  return `Visitor ${visitorId.slice(0, 8)}`;
 }
