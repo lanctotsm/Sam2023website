@@ -144,6 +144,26 @@ describe("admin traffic page", () => {
     expect(links(html)).toContainEqual({ text: "Clear filters", href: "/admin/traffic", current: false });
   });
 
+  it("explains when a selected visit is no longer stored", async () => {
+    const html = await render({ visit: "15" });
+    expect(html).toContain("That visit is no longer stored.");
+    expect(html).not.toContain('id="visit"');
+    expect(getTrafficVisit).toHaveBeenCalledExactlyOnceWith(15);
+  });
+
+  it("limits the missing state data notice to U.S. reports", async () => {
+    const missingData = { countryDataMissing: true, stateDataMissing: true, browserDataMissing: true };
+    vi.mocked(getTrafficReport).mockReturnValue({ ...report, ...missingData });
+    const overview = await render();
+    expect(overview).toContain("Country totals start with visits recorded after country tracking was added.");
+    expect(overview).toContain("Earlier visits appear as Unknown.");
+    expect(overview).not.toContain("U.S. state totals start");
+
+    vi.mocked(getTrafficReport).mockReturnValue({ ...report, ...missingData, country: "US" });
+    const usReport = await render({ country: "US" });
+    expect(usReport).toContain("U.S. state totals start with visits recorded after state tracking was added.");
+  });
+
   it("uses normalized filters but clears the intended fields for each navigation link", async () => {
     const path = "/posts/example";
     vi.mocked(getTrafficReport).mockReturnValue({ ...report, range: 7, day, country: "US", state: "VA", path, visitorId });
