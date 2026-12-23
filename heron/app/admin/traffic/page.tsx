@@ -95,6 +95,7 @@ function VisitTable({
   country,
   state,
   path,
+  visitorId,
   breakdown
 }: {
   visits: TrafficVisitRow[];
@@ -103,6 +104,7 @@ function VisitTable({
   country: string | null;
   state: string | null;
   path: string | null;
+  visitorId: string | null;
   breakdown: TrafficBreakdown | null;
 }) {
   if (visits.length === 0) {
@@ -118,7 +120,7 @@ function VisitTable({
             className="rounded-lg border border-desert-tan-dark/70 p-3 dark:border-dark-muted/70"
           >
             <Link
-              href={`${trafficHref({ range, day, country, state, path, visit: visit.id, breakdown })}#visit`}
+              href={`${trafficHref({ range, day, country, state, path, visitor: visitorId, visit: visit.id, breakdown })}#visit`}
               className="font-medium text-copper hover:text-chestnut dark:text-caramel-light"
             >
               <TrafficLocalTime iso={visit.startedAt} />
@@ -163,7 +165,7 @@ function VisitTable({
               <tr key={visit.id} className="border-b border-desert-tan-dark/60 dark:border-dark-muted/60">
                 <td className="py-2 pr-4">
                   <Link
-                    href={`${trafficHref({ range, day, country, state, path, visit: visit.id, breakdown })}#visit`}
+                    href={`${trafficHref({ range, day, country, state, path, visitor: visitorId, visit: visit.id, breakdown })}#visit`}
                     className="font-medium text-copper hover:text-chestnut dark:text-caramel-light"
                   >
                     <TrafficLocalTime iso={visit.startedAt} />
@@ -208,7 +210,8 @@ export default async function AdminTrafficPage({
     day: params.day,
     country: params.country,
     state: params.state,
-    path: params.path
+    path: params.path,
+    visitorId: visitorId ?? undefined
   });
   const breakdown = parseBreakdown(params.breakdown, report.country);
   const showVisitList = breakdown !== "state" || Boolean(report.state) || Boolean(visitorId) || Boolean(visitId);
@@ -355,7 +358,7 @@ export default async function AdminTrafficPage({
         ) : null}
       </section>
 
-      {filtered && !visit && !visitorId ? (
+      {visitorId || (filtered && !visit) ? (
         <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-4">
           <StatCard
             label={report.day ? report.day : `Last ${report.range} days`}
@@ -396,12 +399,14 @@ export default async function AdminTrafficPage({
         country={report.country}
         state={report.state}
         path={report.path}
+        visitorId={visitorId}
         breakdown={breakdown}
         series={report.series}
         countries={report.countries}
         states={report.states}
         devices={report.devices}
         browsers={report.browsers}
+        referrers={report.referrers}
         paths={report.paths}
         showVisitors={report.visitors != null}
       />
@@ -466,6 +471,7 @@ export default async function AdminTrafficPage({
             country={report.country}
             state={report.state}
             path={report.path}
+            visitorId={visitorId}
             breakdown={breakdown}
           />
         </section>

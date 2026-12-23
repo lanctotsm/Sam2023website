@@ -26,6 +26,7 @@ import type {
   TrafficDeviceRow,
   TrafficPathRow,
   TrafficRange,
+  TrafficReferrerTotals,
   TrafficStateRow
 } from "@/services/traffic";
 
@@ -35,12 +36,14 @@ type TrafficDashboardProps = {
   country: string | null;
   state: string | null;
   path: string | null;
+  visitorId: string | null;
   breakdown: TrafficBreakdown | null;
   series: TrafficDayRow[];
   countries: TrafficCountryRow[];
   states: TrafficStateRow[];
   devices: TrafficDeviceRow[];
   browsers: TrafficBrowserRow[];
+  referrers: TrafficReferrerTotals;
   paths: TrafficPathRow[];
   showVisitors: boolean;
 };
@@ -58,6 +61,11 @@ function useDarkMode(): boolean {
   }, []);
 
   return dark;
+}
+
+function referrerSummary({ referredVisits, totalVisits }: TrafficReferrerTotals): string {
+  const visits = totalVisits === 1 ? "1 visit" : `${totalVisits} visits`;
+  return `${referredVisits} of ${visits} came from another site. Visits without a referrer are not charted.`;
 }
 
 function formatLocalTime(iso: string): string {
@@ -87,12 +95,14 @@ export default function TrafficDashboard({
   country,
   state,
   path,
+  visitorId,
   breakdown,
   series,
   countries,
   states,
   devices,
   browsers,
+  referrers,
   paths,
   showVisitors
 }: TrafficDashboardProps) {
@@ -156,6 +166,7 @@ export default function TrafficDashboard({
         country: next.country === undefined ? country : next.country,
         state: next.state === undefined ? state : next.state,
         path: next.path === undefined ? path : next.path,
+        visitor: visitorId,
         breakdown
       }),
       { scroll: false }
@@ -404,6 +415,35 @@ export default function TrafficDashboard({
               </BarChart>
             </ResponsiveContainer>
           </div>
+        )}
+      </section>
+
+      <section className="min-w-0 rounded-xl border border-desert-tan-dark bg-surface p-4 shadow-[0_2px_8px_rgba(72,9,3,0.08)] dark:border-dark-muted dark:bg-dark-surface">
+        <h3 className="mt-0 text-chestnut dark:text-dark-text">Referrers</h3>
+        {referrers.rows.length === 0 ? (
+          <p className="mt-2 text-olive dark:text-dark-muted">No visits from other sites for this filter yet.</p>
+        ) : (
+          <>
+            <p className="mt-1 text-sm text-olive dark:text-dark-muted">{referrerSummary(referrers)}</p>
+            <div className="mt-3 w-full min-w-0 rounded-lg bg-white dark:bg-dark-bg" style={{ height: Math.max(180, referrers.rows.length * 36) }}>
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={referrers.rows} layout="vertical" margin={{ left: 8, right: 16 }}>
+                  <CartesianGrid stroke={colors.grid} strokeDasharray="3 3" />
+                  <XAxis type="number" allowDecimals={false} tick={{ fill: colors.text, fontSize: 12 }} />
+                  <YAxis
+                    type="category"
+                    dataKey="host"
+                    width={140}
+                    tick={{ fill: colors.text, fontSize: 12 }}
+                  />
+                  <Tooltip
+                    contentStyle={{ background: colors.surface, borderColor: colors.grid, color: colors.text }}
+                  />
+                  <Bar dataKey="visits" name="Visits" fill={colors.visitors} maxBarSize={22} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </>
         )}
       </section>
     </div>
