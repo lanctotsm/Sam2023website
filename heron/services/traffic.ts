@@ -3,6 +3,7 @@ import {
   TRAFFIC_OTHER_PATH,
   TRAFFIC_PAGES_PER_VISIT,
   TRAFFIC_PATH_LIMIT_PER_DAY,
+  TRAFFIC_REFERRER_LIST_LIMIT,
   TRAFFIC_RETENTION_DAYS,
   TRAFFIC_VISIT_GAP_MS,
   TRAFFIC_VISIT_LIST_LIMIT,
@@ -76,6 +77,19 @@ export type TrafficBrowserRow = {
   visitors: number;
 };
 
+export type TrafficReferrerRow = {
+  host: string;
+  visits: number;
+  visitors: number;
+};
+
+/** Most visits have no referrer, so they are counted here instead of listed as a row. */
+export type TrafficReferrerTotals = {
+  rows: TrafficReferrerRow[];
+  referredVisits: number;
+  totalVisits: number;
+};
+
 export type TrafficQuery = {
   range?: TrafficRange;
   day?: string;
@@ -130,6 +144,7 @@ export type TrafficReport = {
   states: TrafficStateRow[];
   devices: TrafficDeviceRow[];
   browsers: TrafficBrowserRow[];
+  referrers: TrafficReferrerTotals;
   retentionDays: number;
   countryDataMissing: boolean;
   stateDataMissing: boolean;
@@ -644,6 +659,47 @@ function loadBrowsers(
   }));
 }
 
+/** Counts visits, not page views: the referrer belongs to the visit's landing page. */
+function loadReferrers(
+  db: ReturnType<typeof sqlite>,
+  input: {
+    sinceIso: string;
+    untilIso: string;
+    country: string | null;
+    state: string | null;
+    path: string | null;
+  }
+): TrafficReferrerTotals {
+  const params = pageViewFilterParams(input);
+  const rows = db
+    .prepare(
+      `SELECT traffic_visits.referrer_host AS host,
+              COUNT(DISTINCT traffic_visits.id) AS visits,
+              COUNT(DISTINCT traffic_visits.visitor_id) AS visitors
+       FROM traffic_page_views
+       JOIN traffic_visits ON traffic_visits.id = traffic_page_views.visit_id
+       WHERE traffic_visits.referrer_host IS NOT NULL
+         AND ${pageViewFilterSql()}
+       GROUP BY traffic_visits.referrer_host
+       ORDER BY visits DESC, host ASC
+       LIMIT ?`
+    )
+    .all(...params, TRAFFIC_REFERRER_LIST_LIMIT) as TrafficReferrerRow[];
+  const totals = db
+    .prepare(
+      `SELECT COUNT(DISTINCT traffic_visits.id) AS totalVisits,
+              COUNT(DISTINCT CASE
+                WHEN traffic_visits.referrer_host IS NOT NULL THEN traffic_visits.id
+              END) AS referredVisits
+       FROM traffic_page_views
+       JOIN traffic_visits ON traffic_visits.id = traffic_page_views.visit_id
+       WHERE ${pageViewFilterSql()}`
+    )
+    .get(...params) as { totalVisits: number; referredVisits: number };
+
+  return { rows, ...totals };
+}
+
 export function getTrafficReport(query: TrafficQuery = {}, now = new Date()): TrafficReport {
   cleanupTraffic(now);
 
@@ -818,6 +874,7 @@ export function getTrafficReport(query: TrafficQuery = {}, now = new Date()): Tr
   const clientFilter = { sinceIso, untilIso, country, state, path };
   const devices = loadDevices(db, clientFilter);
   const browsers = loadBrowsers(db, clientFilter);
+  const referrers = loadReferrers(db, clientFilter);
 
   const series = day
     ? seriesRows
@@ -861,6 +918,7 @@ export function getTrafficReport(query: TrafficQuery = {}, now = new Date()): Tr
     states,
     devices,
     browsers,
+    referrers,
     retentionDays: TRAFFIC_RETENTION_DAYS,
     countryDataMissing: totalViews.views > 0 && countryViews.views === 0,
     stateDataMissing: usViews.views > 0 && stateViews.views === 0,

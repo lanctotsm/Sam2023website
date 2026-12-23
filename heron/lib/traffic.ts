@@ -7,6 +7,7 @@ export const TRAFFIC_VISITOR_COOKIE = "heron_vid";
 export const TRAFFIC_VISIT_GAP_MS = 30 * 60 * 1000;
 export const TRAFFIC_PAGES_PER_VISIT = 100;
 export const TRAFFIC_VISIT_LIST_LIMIT = 40;
+export const TRAFFIC_REFERRER_LIST_LIMIT = 20;
 
 const VISITOR_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SAFE_VISIT_PATH = /^\/(?:[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*)?$/;

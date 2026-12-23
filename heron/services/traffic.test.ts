@@ -323,6 +323,70 @@ describe("recordTrafficHit", () => {
     sqlite.close();
   });
 
+  it("totals referrers by visit and keeps visits without one out of the rows", async () => {
+    const { traffic, sqlite } = await loadTraffic();
+    const now = new Date("2026-12-21T12:00:00.000Z");
+    const googleVisitor = "2f1c0a6e-4b7d-4c91-9a2e-7d5f1b8c3a10";
+    const hit = (path: string, visitorId: string, referrerHost: string | null, at = now) =>
+      traffic.recordTrafficHit({
+        path,
+        address: "203.0.113.10",
+        userAgent: "Mozilla/5.0",
+        country: "FR",
+        visitorId,
+        referrerHost,
+        now: at
+      });
+
+    expect(traffic.getTrafficReport({ range: 7 }, now).referrers).toEqual({
+      rows: [],
+      referredVisits: 0,
+      totalVisits: 0
+    });
+
+    hit("/", googleVisitor, "www.google.com", new Date("2026-12-21T09:00:00.000Z"));
+    hit("/", googleVisitor, "www.google.com");
+    hit("/posts", googleVisitor, "www.google.com");
+    hit("/resume", "7c2e1a90-4b6d-4f18-9a31-2d8c5e7b1a04", "github.com");
+    hit("/", "3a2b1c0d-4e5f-4789-8abc-def012345678", null);
+
+    expect(traffic.getTrafficReport({ range: 7 }, now).referrers).toEqual({
+      rows: [
+        { host: "www.google.com", visits: 2, visitors: 1 },
+        { host: "github.com", visits: 1, visitors: 1 }
+      ],
+      referredVisits: 3,
+      totalVisits: 4
+    });
+    expect(traffic.getTrafficReport({ path: "/posts", range: 7 }, now).referrers).toEqual({
+      rows: [{ host: "www.google.com", visits: 1, visitors: 1 }],
+      referredVisits: 1,
+      totalVisits: 1
+    });
+    expect(traffic.getTrafficReport({ country: "US", range: 7 }, now).referrers.totalVisits).toBe(0);
+    sqlite.close();
+  });
+
+  it("counts every referred visit when the referrer list is cut off", async () => {
+    const { traffic, sqlite } = await loadTraffic();
+    const now = new Date("2026-12-21T12:00:00.000Z");
+    for (let i = 0; i < 25; i += 1) {
+      traffic.recordTrafficHit({
+        path: "/",
+        address: `203.0.113.${i + 1}`,
+        userAgent: "Mozilla/5.0",
+        referrerHost: `site-${i}.example`,
+        now
+      });
+    }
+
+    const { referrers } = traffic.getTrafficReport({ range: 7 }, now);
+    expect(referrers.rows).toHaveLength(20);
+    expect(referrers.referredVisits).toBe(25);
+    expect(referrers.totalVisits).toBe(25);
+    sqlite.close();
+  });
+
   it("keeps a later country's homepage in that country's path breakdown", async () => {
     const { traffic, sqlite } = await loadTraffic();
     const now = new Date("2026-12-21T12:00:00.000Z");

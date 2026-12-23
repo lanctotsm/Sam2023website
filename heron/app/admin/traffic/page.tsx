@@ -402,6 +402,7 @@ export default async function AdminTrafficPage({
         states={report.states}
         devices={report.devices}
         browsers={report.browsers}
+        referrers={report.referrers}
         paths={report.paths}
         showVisitors={report.visitors != null}
       />
