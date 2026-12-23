@@ -8,6 +8,7 @@ import {
 import type { SectionEditorProps } from "@/components/home/sectionEditorTypes";
 
 export function RecentChangesSectionEditor({
+    sectionId,
     data,
     onChange,
     ui,
@@ -16,16 +17,22 @@ export function RecentChangesSectionEditor({
     return (
         <div className="grid gap-4">
             <div>
-                <label className={labelClass}>Section heading</label>
+                <label className={labelClass} htmlFor={`${sectionId}-heading`}>
+                    Section heading
+                </label>
                 <input
+                    id={`${sectionId}-heading`}
                     className={inputClass}
                     value={data.heading}
                     onChange={(e) => onChange({ heading: e.target.value })}
                 />
             </div>
             <div>
-                <label className={labelClass}>Number of items</label>
+                <label className={labelClass} htmlFor={`${sectionId}-limit`}>
+                    Number of items
+                </label>
                 <input
+                    id={`${sectionId}-limit`}
                     className={inputClass}
                     type="number"
                     min={MIN_RECENT_CHANGES_LIMIT}
