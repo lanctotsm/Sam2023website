@@ -143,4 +143,68 @@ test.describe("Post publish actions", () => {
       }
     }
   });
+
+  test("posts as live immediately when the browser clock is ahead", async ({ page, request }) => {
+    await loginAsDevAdmin(page);
+    await page.clock.setFixedTime(Date.now() + 10 * 60_000);
+    await page.goto("/admin/posts");
+    const slug = `e2e-clock-ahead-${Date.now()}`;
+    await fillPostBasics(page, `E2E clock ahead ${slug}`, slug);
+
+    const createResponse = page.waitForResponse(
+      (response) => response.url().includes("/api/posts") && response.request().method() === "POST"
+    );
+    await page.getByRole("button", { name: "Post Now" }).click();
+    const { id } = (await (await createResponse).json()) as { id: number };
+    try {
+      const publicPosts = (await (await request.get("/api/posts")).json()) as { slug: string }[];
+      expect(publicPosts.some((post) => post.slug === slug)).toBe(true);
+    } finally {
+      await page.request.delete(`/api/posts/${id}`);
+    }
+  });
+
+  test("keeps an archived post archived when its edits are saved", async ({ page }) => {
+    await loginAsDevAdmin(page);
+    const slug = `e2e-archived-${Date.now()}`;
+    const title = `E2E archived ${slug}`;
+    const created = await page.request.post("/api/posts", {
+      data: { title, slug, markdown: "Body", status: "archived" }
+    });
+    const { id } = (await created.json()) as { id: number };
+    try {
+      await page.goto("/admin/posts");
+      const card = page.locator("article").filter({ hasText: title });
+      await card.getByRole("button", { name: "Edit" }).click();
+      await page.getByRole("button", { name: "Save as Archived" }).waitFor();
+      await page.getByPlaceholder("Brief summary of the post").fill("Edited summary");
+      await page.getByRole("button", { name: "Save as Archived" }).click();
+      await expect(card.getByText("Edited summary")).toBeVisible();
+      await expect(card.getByText("archived", { exact: true })).toBeVisible();
+    } finally {
+      await page.request.delete(`/api/posts/${id}`);
+    }
+  });
+
+  test.describe("in another timezone", () => {
+    test.use({ timezoneId: "Asia/Tokyo" });
+
+    test("shows the dashboard go-live time in the browser's timezone", async ({ page }) => {
+      await loginAsDevAdmin(page);
+      const slug = `e2e-timezone-${Date.now()}`;
+      const title = `E2E timezone ${slug}`;
+      const created = await page.request.post("/api/posts", {
+        data: { title, slug, markdown: "Body", status: "published", published_at: "2099-01-01T20:00:00.000Z" }
+      });
+      const { id } = (await created.json()) as { id: number };
+      try {
+        await page.goto("/admin/dashboard");
+        await expect(page.locator(`time[datetime="2099-01-01T20:00:00.000Z"]`)).toHaveText(
+          "Friday, January 2, 2099 at 5:00 AM"
+        );
+      } finally {
+        await page.request.delete(`/api/posts/${id}`);
+      }
+    });
+  });
 });

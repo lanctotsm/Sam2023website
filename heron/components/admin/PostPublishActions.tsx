@@ -106,12 +106,10 @@ export default function PostPublishActions({
             <button type="button" className={quietButton} disabled={disabled} onClick={onCancel}>
               Cancel
             </button>
-            {existingStatus !== "archived" && (
-              <button type="button" className={quietButton} disabled={disabled} onClick={() => onSave("archived")}>
-                {withSpinner("archived")}
-                Archive
-              </button>
-            )}
+            <button type="button" className={quietButton} disabled={disabled} onClick={() => onSave("archived")}>
+              {withSpinner("archived")}
+              {existingStatus === "archived" ? "Save as Archived" : "Archive"}
+            </button>
           </div>
         )}
 
