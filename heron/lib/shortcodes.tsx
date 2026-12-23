@@ -3,6 +3,7 @@ import { getDb } from "@/lib/db";
 import { albums, albumImages, images } from "@/lib/db/schema";
 import { eq, asc } from "drizzle-orm";
 import AlbumViewer from "@/components/AlbumViewer";
+import { getPublicImageViews } from "@/services/public-view-counts";
 
 
 // ---------------------------------------------------------------------------
@@ -10,6 +11,7 @@ import AlbumViewer from "@/components/AlbumViewer";
 // ---------------------------------------------------------------------------
 
 type AlbumData = {
+    id: number;
     title: string;
     formattedImages: {
         id: number;
@@ -82,7 +84,7 @@ async function fetchAlbumData(slug: string): Promise<{ status: "ok"; data: Album
             created_at: row.createdAt
         }));
 
-        return { status: "ok", data: { title: album.title, formattedImages } };
+        return { status: "ok", data: { id: album.id, title: album.title, formattedImages } };
     } catch (error) {
         console.error(`Failed to load album "${slug}":`, error);
         return { status: "error" };
@@ -113,7 +115,10 @@ async function AlbumEmbed({ slug }: { slug: string }) {
             <h3 className="text-xl font-semibold text-chestnut dark:text-dark-text mb-4">
                 {result.data.title}
             </h3>
-            <AlbumViewer images={result.data.formattedImages} />
+            <AlbumViewer
+                images={result.data.formattedImages}
+                publicViews={getPublicImageViews(result.data.id)}
+            />
         </div>
     );
 }

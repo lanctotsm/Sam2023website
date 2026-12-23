@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { formatViews } from "@/lib/content-metrics";
 import { buildLargeUrl, buildOriginalUrl, buildThumbUrl } from "@/lib/images";
 import type { Image as AlbumImage } from "@/lib/api";
 
@@ -9,6 +10,8 @@ interface LightboxProps {
   index: number;
   onIndexChange: (index: number) => void;
   onClose: () => void;
+  /** View counts by image id. Resolves to null while counts are private. */
+  publicViews?: Promise<Record<number, number> | null>;
 }
 
 const MAX_SCALE = 4;
@@ -34,7 +37,18 @@ function iconProps(size = 22) {
   };
 }
 
-export default function Lightbox({ images, index, onIndexChange, onClose }: LightboxProps) {
+function PhotoViews({
+  views,
+  imageId
+}: {
+  views: Promise<Record<number, number> | null>;
+  imageId: number;
+}) {
+  const count = use(views)?.[imageId];
+  return count ? <span className="ml-2 font-normal text-white/60">{formatViews(count)}</span> : null;
+}
+
+export default function Lightbox({ images, index, onIndexChange, onClose, publicViews }: LightboxProps) {
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const filmstripRef = useRef<HTMLDivElement | null>(null);
@@ -379,6 +393,11 @@ export default function Lightbox({ images, index, onIndexChange, onClose }: Ligh
       >
         <p className="text-sm font-medium text-white/80" aria-live="polite">
           {index + 1} / {count}
+          {publicViews && (
+            <Suspense fallback={null}>
+              <PhotoViews views={publicViews} imageId={image.id} />
+            </Suspense>
+          )}
         </p>
         <div className="flex items-center gap-1.5">
           {count > 1 && (

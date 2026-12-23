@@ -21,6 +21,7 @@ import {
   rectSortingStrategy
 } from "@dnd-kit/sortable";
 import type { Image as ImageType } from "@/lib/api";
+import { formatViews, type ContentMetrics } from "@/lib/content-metrics";
 import { buildImageUrl } from "@/lib/images";
 import { applyImageSelection, type SelectionModifiers } from "@/lib/imageSelection";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -38,6 +39,8 @@ const CLICK_DRAG_THRESHOLD_PX = 8;
 /** Controlled props for the reorderable, multi-select album grid. */
 interface Props {
   images: SortableImage[];
+  /** View counts by image id. Null hides them. */
+  metrics?: ContentMetrics["images"] | null;
   onReorder: (newOrder: number[]) => void;
   onEdit: (image: SortableImage) => void;
   selectedIds: Set<number>;
@@ -54,6 +57,7 @@ interface Props {
  */
 interface ItemProps {
   image: SortableImage;
+  views: number | null;
   onEdit: (img: SortableImage) => void;
   selected: boolean;
   /** Shift-range endpoint marker: start, end, both (single-item range), or neither. */
@@ -90,6 +94,7 @@ function selectionModifiersFromEvent(event: React.MouseEvent): SelectionModifier
  */
 function SortableItem({
   image,
+  views,
   onEdit,
   selected,
   rangeRole,
@@ -222,9 +227,12 @@ function SortableItem({
         </button>
       </div>
 
-      {label && (
+      {(label || views !== null) && (
         <div className="min-w-0 px-2.5 py-2">
-          <p className="m-0 truncate text-xs text-olive-dark dark:text-dark-muted">{label}</p>
+          {label && <p className="m-0 truncate text-xs text-olive-dark dark:text-dark-muted">{label}</p>}
+          {views !== null && (
+            <p className="m-0 text-xs text-olive dark:text-dark-muted">{formatViews(views)}</p>
+          )}
         </div>
       )}
     </div>
@@ -243,6 +251,7 @@ function SortableItem({
  */
 export default function SortableImageGrid({
   images,
+  metrics = null,
   onReorder,
   onEdit,
   selectedIds,
@@ -355,6 +364,7 @@ export default function SortableImageGrid({
             <SortableItem
               key={image.id}
               image={image}
+              views={metrics ? (metrics[image.id]?.views ?? 0) : null}
               onEdit={onEdit}
               selected={selectedIds.has(image.id)}
               rangeRole={rangeRoleFor(image.id)}

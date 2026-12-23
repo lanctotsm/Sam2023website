@@ -7,6 +7,8 @@ import { toast } from "sonner";
 import { useDialog } from "@/components/ui/DialogProvider";
 import type { Image as ImageMeta } from "@/lib/api";
 import { apiFetch } from "@/lib/api";
+import { formatViews } from "@/lib/content-metrics";
+import { useContentMetrics } from "@/lib/use-content-metrics";
 import { buildThumbUrl } from "@/lib/images";
 import { MediaItemSkeleton } from "@/components/Skeleton";
 import {
@@ -40,6 +42,7 @@ function formatImageMeta(image: ImageMeta): string {
 
 export default function AdminMediaPage() {
   const { confirm } = useDialog();
+  const metrics = useContentMetrics();
   const [images, setImages] = useState<ImageMeta[]>([]);
   const [unlinkedImages, setUnlinkedImages] = useState<ImageMeta[]>([]);
   const [showUnlinked, setShowUnlinked] = useState(false);
@@ -467,6 +470,7 @@ export default function AdminMediaPage() {
                   </p>
                   <p className="mt-1 truncate text-xs text-olive dark:text-dark-muted">
                     {formatImageMeta(image)}
+                    {metrics && ` · ${formatViews(metrics.images[image.id]?.views ?? 0)}`}
                   </p>
                   <div className="mt-2 flex gap-2">
                     <Link

@@ -56,6 +56,7 @@ export default function AdminSettingsPage() {
     const [footerText, setFooterText] = useState("");
     const [aiAltTextEnabled, setAiAltTextEnabled] = useState(false);
     const [resumePublishEmail, setResumePublishEmail] = useState(false);
+    const [publicViewCounts, setPublicViewCounts] = useState(false);
 
     // Home page
     const [config, setConfig] = useState<FrontPageSettings>(defaultFrontPage);
@@ -87,13 +88,14 @@ export default function AdminSettingsPage() {
         (async () => {
             try {
                 const data = await apiFetch<Record<string, string>>(
-                    "/settings?keys=site_title,footer_text,front_page,posts_page,page_styles,nav_styles,ai_alt_text_enabled,resume_publish_email",
+                    "/settings?keys=site_title,footer_text,front_page,posts_page,page_styles,nav_styles,ai_alt_text_enabled,resume_publish_email,public_view_counts",
                     { cache: "no-store" }
                 );
                 if (data.site_title) setSiteTitle(data.site_title);
                 if (data.footer_text) setFooterText(data.footer_text);
                 if (data.ai_alt_text_enabled === "true") setAiAltTextEnabled(true);
                 if (data.resume_publish_email === "true") setResumePublishEmail(true);
+                if (data.public_view_counts === "true") setPublicViewCounts(true);
                 if (data.front_page) setConfig(parseFrontPageConfig(data.front_page));
                 if (data.posts_page) setPostsPageConfig(parsePostsPageConfig(data.posts_page));
 
@@ -139,6 +141,7 @@ export default function AdminSettingsPage() {
                         footer_text: footerText,
                         ai_alt_text_enabled: aiAltTextEnabled ? "true" : "false",
                         resume_publish_email: resumePublishEmail ? "true" : "false",
+                        public_view_counts: publicViewCounts ? "true" : "false",
                         front_page: JSON.stringify(config),
                         posts_page: JSON.stringify(normalizedPostsPage),
                         page_styles: newPageStylesJson,
@@ -330,6 +333,44 @@ export default function AdminSettingsPage() {
                                 <span
                                     className={`absolute top-0.5 left-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform ${
                                         resumePublishEmail ? "translate-x-5" : "translate-x-0"
+                                    }`}
+                                />
+                            </button>
+                        </div>
+
+                        <div className="flex items-start justify-between gap-4 rounded-lg border border-desert-tan-dark p-3 dark:border-dark-muted">
+                            <div>
+                                <p
+                                    id="settings-public-views-label"
+                                    className="m-0 text-sm font-semibold text-chestnut-dark dark:text-dark-text"
+                                >
+                                    Show view counts to visitors
+                                </p>
+                                <p
+                                    id="settings-public-views-help"
+                                    className="mt-1 m-0 text-xs text-olive dark:text-dark-muted"
+                                >
+                                    Off by default. When on, public post and album pages show their views, and the photo
+                                    viewer shows views for each photo. Minutes read stay visible to admins only.
+                                </p>
+                            </div>
+                            <button
+                                id="settings-public-views"
+                                type="button"
+                                role="switch"
+                                aria-checked={publicViewCounts}
+                                aria-labelledby="settings-public-views-label"
+                                aria-describedby="settings-public-views-help"
+                                onClick={() => setPublicViewCounts((v) => !v)}
+                                className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${
+                                    publicViewCounts
+                                        ? "bg-chestnut dark:bg-caramel"
+                                        : "bg-desert-tan-dark dark:bg-dark-muted"
+                                }`}
+                            >
+                                <span
+                                    className={`absolute top-0.5 left-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform ${
+                                        publicViewCounts ? "translate-x-5" : "translate-x-0"
                                     }`}
                                 />
                             </button>
